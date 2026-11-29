@@ -34,6 +34,7 @@ namespace FiveLineRace
         GameObject crashPanel;
         GameObject recordsPanel;
         GameObject carsPanel;
+        GameObject settingsPanel;
         GameObject livesRoot;
         CanvasGroup[] tireIcons;
         Image flash;
@@ -130,20 +131,18 @@ namespace FiveLineRace
             menuCarText = MakeText(menu, "Car", "МАШИНА: " + G2Cars.All[G2Cars.Selected].Name, 32, SubText, center, center,
                 new Vector2(0f, -180f), new Vector2(1000f, 46f));
 
-            MakeButton(menu, "CarsButton", "МАШИНЫ", new Vector2(-242f, -300f), new Vector2(452f, 112f), OpenCars);
-            MakeButton(menu, "RecordsButton", "РЕКОРДЫ", new Vector2(242f, -300f), new Vector2(452f, 112f), OpenRecords);
-
-            soundButton = MakeButton(menu, "SoundButton", SoundLabel(G2Audio.Enabled),
-                new Vector2(0f, -402f), new Vector2(452f, 84f), ToggleSound, 34);
+            MakeButton(menu, "CarsButton", "МАШИНЫ", new Vector2(0f, -272f), new Vector2(452f, 100f), OpenCars);
+            MakeButton(menu, "RecordsButton", "РЕКОРДЫ", new Vector2(0f, -386f), new Vector2(452f, 100f), OpenRecords);
+            MakeButton(menu, "SettingsButton", "НАСТРОЙКИ", new Vector2(0f, -500f), new Vector2(452f, 100f), OpenSettings);
 
             menuPrompt = MakeText(menu, "Prompt", "НАЖМИТЕ, ЧТОБЫ НАЧАТЬ", 56, G2.Cyan, center, center,
-                new Vector2(0f, -505f), new Vector2(1100f, 90f));
+                new Vector2(0f, -610f), new Vector2(1100f, 90f));
 
             MakeText(menu, "Controls", "WINDOWS:  ←   →   ИЛИ   A / D", 30, FaintText, center, center,
-                new Vector2(0f, -600f), new Vector2(1000f, 50f));
+                new Vector2(0f, -690f), new Vector2(1000f, 50f));
 
             MakeText(menu, "Version", "ПРОТОТИП · 5 ПОЛОС · " + G2Version.Display, 24, new Color(0.7f, 0.76f, 0.9f, 0.3f), center, center,
-                new Vector2(0f, -700f), new Vector2(700f, 40f));
+                new Vector2(0f, -790f), new Vector2(700f, 40f));
 
             // ---------- Экран аварии ----------
             crashPanel = MakePanel(root, "Crash", new Color(0.05f, 0.01f, 0.05f, 0.72f)).gameObject;
@@ -175,6 +174,7 @@ namespace FiveLineRace
             // ---------- Таблица рекордов и выбор машины ----------
             BuildRecords(root);
             BuildCars(root);
+            BuildSettings(root);
 
             // ---------- Вспышка при аварии ----------
             flash = MakePanel(root, "Flash", new Color(1f, 0.12f, 0.2f, 0f));
@@ -298,6 +298,35 @@ namespace FiveLineRace
             RefreshCars();
         }
 
+        // ---------- Настройки ----------
+
+        void BuildSettings(RectTransform root)
+        {
+            settingsPanel = MakePanel(root, "Settings", new Color(0.012f, 0.018f, 0.05f, 1f)).gameObject;
+            Transform panel = settingsPanel.transform;
+            Vector2 center = new Vector2(0.5f, 0.5f);
+
+            var title = MakeText(panel, "Title", "НАСТРОЙКИ", 96, G2.Cyan, center, center,
+                new Vector2(0f, 790f), new Vector2(1000f, 160f));
+            AddShadow(title, new Color(0f, 0.5f, 0.7f, 0.7f), new Vector2(0f, -6f));
+
+            MakeText(panel, "Sub", "ЗВУК", 30, SubText, center, center,
+                new Vector2(0f, 692f), new Vector2(900f, 50f));
+
+            soundButton = MakeButton(panel, "SoundButton", SoundLabel(G2Audio.Enabled),
+                new Vector2(0f, 520f), new Vector2(620f, 116f), ToggleSound, 40);
+
+            MakeText(panel, "SoundHint", "ЭФФЕКТЫ И ГУЛ МОТОРА", 28, FaintText, center, center,
+                new Vector2(0f, 400f), new Vector2(1000f, 50f));
+
+            MakeText(panel, "Hint", "НАСТРОЙКИ СОХРАНЯЮТСЯ АВТОМАТИЧЕСКИ", 26, FaintText, center, center,
+                new Vector2(0f, -280f), new Vector2(1000f, 50f));
+
+            MakeButton(panel, "Back", "НАЗАД", new Vector2(0f, -540f), new Vector2(420f, 110f), CloseOverlays);
+
+            settingsPanel.SetActive(false);
+        }
+
         static float PreviewScale(VehicleKind kind)
         {
             switch (kind)
@@ -339,19 +368,31 @@ namespace FiveLineRace
             carsPanel.SetActive(true);
         }
 
+        public void OpenSettings()
+        {
+            RefreshSoundLabel();
+            settingsPanel.SetActive(true);
+        }
+
         public void CloseOverlays()
         {
             if (recordsPanel != null) recordsPanel.SetActive(false);
             if (carsPanel != null) carsPanel.SetActive(false);
+            if (settingsPanel != null) settingsPanel.SetActive(false);
             RefreshMenuCarLabel();
         }
 
         void ToggleSound()
         {
-            bool enabled = G2Audio.Toggle();
+            G2Audio.Toggle();
+            RefreshSoundLabel();
+        }
+
+        void RefreshSoundLabel()
+        {
             if (soundButton != null && soundButton.label != null)
             {
-                soundButton.label.text = SoundLabel(enabled);
+                soundButton.label.text = SoundLabel(G2Audio.Enabled);
             }
         }
 
@@ -365,13 +406,16 @@ namespace FiveLineRace
             get
             {
                 return (recordsPanel != null && recordsPanel.activeSelf)
-                    || (carsPanel != null && carsPanel.activeSelf);
+                    || (carsPanel != null && carsPanel.activeSelf)
+                    || (settingsPanel != null && settingsPanel.activeSelf);
             }
         }
 
         /// <summary>
         /// Ручная проверка нажатия по кнопкам: EventSystem не нужен,
         /// потому что весь ввод уже идёт через Input2D.
+        /// Идём с конца списка: последние созданные кнопки лежат сверху,
+        /// поэтому «НАЗАД» на открытой панели важнее кнопок меню под ней.
         /// Возвращает true, если нажатие попало в кнопку.
         /// </summary>
         public bool HandlePointer()
@@ -379,7 +423,7 @@ namespace FiveLineRace
             if (!Input2D.Pressed) return false;
 
             Vector2 point = Input2D.Position;
-            for (int i = 0; i < buttons.Count; i++)
+            for (int i = buttons.Count - 1; i >= 0; i--)
             {
                 UiButton button = buttons[i];
                 if (button.rect == null || !button.rect.gameObject.activeInHierarchy) continue;
@@ -496,7 +540,7 @@ namespace FiveLineRace
             }
         }
 
-        /// <summary>Покрышки-жизни в правом верхнем углу, под спидометром.</summary>
+        /// <summary>Покрышки-жизни вертикальной колонкой в правом верхнем углу, под спидометром.</summary>
         void BuildLives(RectTransform root)
         {
             var holder = MakeRect(root, "Lives");
@@ -513,7 +557,7 @@ namespace FiveLineRace
 
             // Лёгкая подложка: дорога за иконками не мешает читать жизни.
             MakeImage(holder, "Plate", new Color(0.02f, 0.03f, 0.07f, 0.5f), Vector2.one,
-                Vector2.one, new Vector2(-24f, -158f), new Vector2(368f, 76f));
+                Vector2.one, new Vector2(-24f, -158f), new Vector2(76f, 368f));
 
             for (int i = 0; i < G2.MaxLives; i++)
             {
@@ -521,7 +565,7 @@ namespace FiveLineRace
                 cell.anchorMin = Vector2.one;
                 cell.anchorMax = Vector2.one;
                 cell.pivot = new Vector2(0.5f, 0.5f);
-                cell.anchoredPosition = new Vector2(-64f - i * 72f, -196f);
+                cell.anchoredPosition = new Vector2(-62f, -196f - i * 72f);
                 cell.sizeDelta = new Vector2(64f, 64f);
 
                 tireIcons[i] = cell.gameObject.AddComponent<CanvasGroup>();
