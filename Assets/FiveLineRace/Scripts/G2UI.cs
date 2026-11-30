@@ -255,20 +255,22 @@ namespace FiveLineRace
             {
                 int index = i;
                 CarSkin skin = G2Cars.All[i];
-                float x = (i % 3 - 1) * 345f;
-                float y = 380f - (i / 3) * 380f;
+                // Две колонки: даже на вытянутых экранах (20:9) карточки
+                // целиком помещаются по ширине.
+                float x = (i % 2 == 0) ? -215f : 215f;
+                float y = 510f - (i / 2) * 330f;
 
                 var card = MakeRect(panel, "Card" + i);
                 card.anchorMin = center;
                 card.anchorMax = center;
                 card.pivot = center;
                 card.anchoredPosition = new Vector2(x, y);
-                card.sizeDelta = new Vector2(320f, 350f);
+                card.sizeDelta = new Vector2(400f, 320f);
 
                 carFrames[i] = MakeImage(card, "Frame", new Color(0.22f, 0.28f, 0.4f, 0.55f), center, center,
-                    Vector2.zero, new Vector2(320f, 350f));
+                    Vector2.zero, new Vector2(400f, 320f));
                 MakeImage(card, "Bg", new Color(0.04f, 0.06f, 0.11f, 0.98f), center, center,
-                    Vector2.zero, new Vector2(314f, 344f));
+                    Vector2.zero, new Vector2(394f, 314f));
 
                 var preview = MakeRect(card, "Preview");
                 preview.anchorMin = center;
@@ -281,16 +283,16 @@ namespace FiveLineRace
                 BuildCarPreview(preview, skin, PreviewScale(skin.Kind), new Vector2(0f, 45f));
 
                 carNames[i] = MakeText(card, "Name", skin.Name, 28, Color.white, center, center,
-                    new Vector2(0f, -112f), new Vector2(300f, 40f));
+                    new Vector2(0f, -100f), new Vector2(380f, 40f));
                 carStatus[i] = MakeText(card, "Status", "", 22, FaintText, center, center,
-                    new Vector2(0f, -148f), new Vector2(300f, 34f));
+                    new Vector2(0f, -134f), new Vector2(380f, 34f));
 
                 // Вся карточка — одна большая кнопка.
                 AddHitArea(card, () => TrySelectCar(index));
             }
 
             carsHint = MakeText(panel, "Hint", "", 30, FaintText, center, center,
-                new Vector2(0f, -658f), new Vector2(1000f, 50f));
+                new Vector2(0f, -672f), new Vector2(1000f, 50f));
 
             MakeButton(panel, "Back", "НАЗАД", new Vector2(0f, -812f), new Vector2(420f, 100f), CloseOverlays);
 

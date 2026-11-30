@@ -209,6 +209,7 @@ namespace FiveLineRace
             if (Input2D.EscPressed)
             {
                 if (ui.OverlayOpen) ui.CloseOverlays();
+                else if (State == Game2State.Playing || State == Game2State.Crashed) ExitRun();
                 else if (Application.isMobilePlatform) Application.Quit();
             }
 
@@ -315,6 +316,42 @@ namespace FiveLineRace
             G2Audio.SetEngine(0f, true);
 
             State = Game2State.Playing;
+        }
+
+        /// <summary>
+        /// Выход из заезда в меню по системному «назад» (свайп назад на Android, Esc на Windows).
+        /// Работает и во время заезда, и на экране аварии.
+        /// </summary>
+        void ExitRun()
+        {
+            StopAllCoroutines();
+            Time.timeScale = 1f;
+
+            ClearSpawned();
+
+            if (carVisual != null) carVisual.SetActive(false);
+            car.ResetToCenter();
+
+            Distance = 0f;
+            Speed = 0f;
+            baseSpeed = 0f;
+            speedMul = 1f;
+            Coins = 0;
+            camX = CameraTarget(0f);
+            if (shake != null) shake.BasePosition = new Vector3(camX, 0f, -10f);
+
+            G2Audio.SetEngine(0f, false);
+
+            ui.ShowCrash(false, 0, Best);
+            ui.CloseOverlays();
+            ui.ResetHud();
+            ui.SetLives(G2.StartLives);
+            ui.ShowLives(false);
+            ui.SetHud(0, Best, 0, 0f);
+            ui.ShowMenu(true);
+
+            State = Game2State.Menu;
+            inputUnlockTime = Time.unscaledTime + 0.4f;
         }
 
         /// <summary>Пересобирает машину игрока под выбранную в гараже.</summary>
