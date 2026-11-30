@@ -16,6 +16,12 @@ namespace FiveLineRace
         public static bool Released { get; private set; }
         public static bool Held { get; private set; }
 
+        /// <summary>Символы, набранные за кадр (для ввода ника).</summary>
+        public static string TextInput { get; private set; } = string.Empty;
+
+        public static bool BackspacePressed { get; private set; }
+        public static bool EnterPressed { get; private set; }
+
         /// <summary>Горизонтальный свайп за кадр: -1 влево, 1 вправо, 0 — нет.</summary>
         public static int SwipeX { get; private set; }
 
@@ -39,6 +45,27 @@ namespace FiveLineRace
         static bool tracking;
         static bool armed;
         static int lastTickFrame = -1;
+
+#if ENABLE_INPUT_SYSTEM
+        static Keyboard textKeyboard;
+        static string typedBuffer = string.Empty;
+
+        static void HookTextInput()
+        {
+            var kb = Keyboard.current;
+            if (kb == textKeyboard) return;
+
+            if (textKeyboard != null) textKeyboard.onTextInput -= OnTextInput;
+            textKeyboard = kb;
+            if (textKeyboard != null) textKeyboard.onTextInput += OnTextInput;
+        }
+
+        static void OnTextInput(char c)
+        {
+            // Управляющие символы приходят отдельными клавишами.
+            if (c >= ' ') typedBuffer += c;
+        }
+#endif
 
         static bool KeyDown(KeyCode key)
         {
@@ -72,6 +99,21 @@ namespace FiveLineRace
         static void Tick()
         {
             SwipeX = 0;
+
+#if ENABLE_INPUT_SYSTEM
+            HookTextInput();
+            TextInput = typedBuffer;
+            typedBuffer = string.Empty;
+
+            var keys = Keyboard.current;
+            BackspacePressed = keys != null && keys.backspaceKey.wasPressedThisFrame;
+            EnterPressed = keys != null &&
+                (keys.enterKey.wasPressedThisFrame || keys.numpadEnterKey.wasPressedThisFrame);
+#else
+            TextInput = Input.inputString;
+            BackspacePressed = Input.GetKeyDown(KeyCode.Backspace);
+            EnterPressed = Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter);
+#endif
 
             Vector2 pos = lastPos;
             bool down = false;

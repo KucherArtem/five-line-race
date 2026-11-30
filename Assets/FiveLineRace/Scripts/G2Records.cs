@@ -8,14 +8,16 @@ namespace FiveLineRace
     [Serializable]
     public class G2Record
     {
+        public string name;
         public int score;
         public int distance;
         public int coins;
 
         public G2Record() { }
 
-        public G2Record(int score, int distance, int coins)
+        public G2Record(string name, int score, int distance, int coins)
         {
+            this.name = name;
             this.score = score;
             this.distance = distance;
             this.coins = coins;
@@ -71,10 +73,10 @@ namespace FiveLineRace
         /// Добавляет заезд в таблицу. Возвращает место (1..Max) или 0,
         /// если результат не попал в таблицу.
         /// </summary>
-        public static int Submit(int score, int distance, int coins)
+        public static int Submit(string nickname, int score, int distance, int coins)
         {
             var list = Load();
-            var entry = new G2Record(score, Mathf.Max(0, distance), Mathf.Max(0, coins));
+            var entry = new G2Record(nickname, score, Mathf.Max(0, distance), Mathf.Max(0, coins));
 
             int place = list.Count;
             for (int i = 0; i < list.Count; i++)

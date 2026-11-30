@@ -208,7 +208,8 @@ namespace FiveLineRace
 
             if (Input2D.EscPressed)
             {
-                if (ui.OverlayOpen) ui.CloseOverlays();
+                if (ui != null && ui.CancelNickEdit()) { }
+                else if (ui.OverlayOpen) ui.CloseOverlays();
                 else if (State == Game2State.Playing || State == Game2State.Crashed) ExitRun();
                 else if (Application.isMobilePlatform) Application.Quit();
             }
@@ -248,7 +249,7 @@ namespace FiveLineRace
             PlayerPrefs.SetInt(BestKey, Best);
             PlayerPrefs.Save();
 
-            crashPlace = G2Records.Submit(Score, Mathf.FloorToInt(Distance), Coins);
+            crashPlace = G2Records.Submit(G2Nick.Value, Score, Mathf.FloorToInt(Distance), Coins);
 
             car.Crash();
             if (shake != null) shake.Shake(0.45f, 0.35f);

@@ -42,8 +42,14 @@ namespace FiveLineRace
         Coroutine speedPopRoutine;
         int highlightPlace;
         UiButton soundButton;
+        UiButton nickButton;
+        Text nickHint;
+        bool nickEditing;
+        string nickDraft = string.Empty;
+        TouchScreenKeyboard nickKeyboard;
 
         const int RecordRows = 8;
+        const int RecordColumns = 5;
 
         class UiButton
         {
@@ -200,32 +206,40 @@ namespace FiveLineRace
             MakeText(panel, "Sub", "ЛУЧШИЕ ЗАЕЗДЫ", 30, SubText, center, center,
                 new Vector2(0f, 692f), new Vector2(900f, 50f));
 
-            string[] headers = { "№", "СЧЁТ", "ДИСТ.", "МОНЕТЫ" };
-            float[] xs = { -320f, -150f, 95f, 318f };
-            float[] widths = { 80f, 240f, 210f, 170f };
+            string[] headers = { "№", "ИМЯ", "СЧЁТ", "ДИСТ.", "МОНЕТЫ" };
+            float[] xs = { -351f, -193f, 0f, 148f, 306f };
+            float[] widths = { 60f, 240f, 130f, 150f, 150f };
+            int[] cellSizes = { 34, 30, 34, 32, 32 };
 
-            for (int c = 0; c < 4; c++)
+            for (int c = 0; c < RecordColumns; c++)
             {
-                MakeText(panel, "Head" + c, headers[c], 28, FaintText, center, center,
+                MakeText(panel, "Head" + c, headers[c], 24, FaintText, center, center,
                     new Vector2(xs[c], 610f), new Vector2(widths[c], 40f));
             }
 
-            recordCells = new Text[RecordRows * 4];
+            recordCells = new Text[RecordRows * RecordColumns];
             for (int r = 0; r < RecordRows; r++)
             {
                 float y = 530f - r * 96f;
-                for (int c = 0; c < 4; c++)
+                for (int c = 0; c < RecordColumns; c++)
                 {
-                    recordCells[r * 4 + c] = MakeText(panel, "Cell" + r + "_" + c, "", 38, Color.white,
-                        center, center, new Vector2(xs[c], y), new Vector2(widths[c], 70f));
+                    recordCells[r * RecordColumns + c] = MakeText(panel, "Cell" + r + "_" + c, "",
+                        cellSizes[c], Color.white, center, center,
+                        new Vector2(xs[c], y), new Vector2(widths[c], 70f));
                 }
             }
 
             recordsEmpty = MakeText(panel, "Empty", "ПОКА НЕТ ЗАЕЗДОВ", 44, FaintText, center, center,
                 new Vector2(0f, 250f), new Vector2(900f, 90f));
 
-            recordsHint = MakeText(panel, "Hint", "", 28, FaintText, center, center,
-                new Vector2(0f, -280f), new Vector2(1000f, 50f));
+            recordsHint = MakeText(panel, "Hint", "", 26, FaintText, center, center,
+                new Vector2(0f, -238f), new Vector2(1000f, 50f));
+
+            nickButton = MakeButton(panel, "Nick", NickLabel(false), new Vector2(0f, -350f),
+                new Vector2(640f, 88f), ToggleNick, 30);
+
+            nickHint = MakeText(panel, "NickHint", "ИМЯ ПОПАДЁТ В НОВЫЕ РЕКОРДЫ", 24, FaintText,
+                center, center, new Vector2(0f, -420f), new Vector2(1000f, 44f));
 
             MakeButton(panel, "Back", "НАЗАД", new Vector2(0f, -540f), new Vector2(420f, 110f), CloseOverlays);
 
@@ -294,11 +308,12 @@ namespace FiveLineRace
             }
 
             carsHint = MakeText(panel, "Hint", "", 30, FaintText, center, center,
-                new Vector2(0f, -672f), new Vector2(1000f, 50f));
+                new Vector2(0f, -680f), new Vector2(1000f, 50f));
 
-            MakeButton(panel, "Start", "НАЧАТЬ", new Vector2(0f, -775f), new Vector2(640f, 110f), StartFromGarage, 38);
+            // Две одинаковые кнопки внизу: слева «НАЗАД», справа «НАЧАТЬ».
+            MakeButton(panel, "Back", "НАЗАД", new Vector2(-212f, -790f), new Vector2(400f, 104f), CloseOverlays, 34);
 
-            MakeButton(panel, "Back", "НАЗАД", new Vector2(0f, -900f), new Vector2(420f, 84f), CloseOverlays, 32);
+            MakeButton(panel, "Start", "НАЧАТЬ", new Vector2(212f, -790f), new Vector2(400f, 104f), StartFromGarage, 34);
 
             carsPanel.SetActive(false);
             RefreshCars();
@@ -394,10 +409,145 @@ namespace FiveLineRace
 
         public void CloseOverlays()
         {
+            CancelNickEdit();
             if (recordsPanel != null) recordsPanel.SetActive(false);
             if (carsPanel != null) carsPanel.SetActive(false);
             if (settingsPanel != null) settingsPanel.SetActive(false);
             RefreshMenuCarLabel();
+        }
+
+        // ---------- Ник игрока ----------
+
+        string NickLabel(bool editing)
+        {
+            if (!editing) return "НИК: " + G2Nick.Value;
+
+            string caret = (Time.unscaledTime % 1f) < 0.55f ? "|" : " ";
+            return "ГОТОВО: " + nickDraft + caret;
+        }
+
+        void ToggleNick()
+        {
+            if (nickEditing) CommitNick();
+            else StartNickEdit();
+        }
+
+        void StartNickEdit()
+        {
+            nickEditing = true;
+            nickDraft = G2Nick.Value;
+
+            // На телефоне показываем системную клавиатуру, на ПК читаем ввод
+            // через Input System.
+            if (Application.isMobilePlatform)
+            {
+                nickKeyboard = TouchScreenKeyboard.Open(nickDraft, TouchScreenKeyboardType.Default,
+                    false, false, false, false, "ИМЯ", G2Nick.MaxLength);
+            }
+
+            RefreshNickLabel();
+        }
+
+        void CommitNick()
+        {
+            if (!nickEditing) return;
+
+            nickEditing = false;
+            CloseNickKeyboard();
+            G2Nick.Save(nickDraft);
+            RefreshNickLabel();
+        }
+
+        /// <summary>Отменяет ввод ника (системный «назад»): сохранённое имя не меняется.</summary>
+        public bool CancelNickEdit()
+        {
+            if (!nickEditing) return false;
+
+            nickEditing = false;
+            CloseNickKeyboard();
+            nickDraft = G2Nick.Value;
+            RefreshNickLabel();
+            return true;
+        }
+
+        void CloseNickKeyboard()
+        {
+            if (nickKeyboard != null)
+            {
+                if (nickKeyboard.active) nickKeyboard.active = false;
+                nickKeyboard = null;
+            }
+        }
+
+        void RefreshNickLabel()
+        {
+            if (nickButton != null && nickButton.label != null)
+            {
+                nickButton.label.text = NickLabel(nickEditing);
+            }
+
+            if (nickHint != null)
+            {
+                nickHint.text = nickEditing
+                    ? "ВВЕДИТЕ ИМЯ · ENTER — СОХРАНИТЬ"
+                    : "ИМЯ ПОПАДЁТ В НОВЫЕ РЕКОРДЫ";
+            }
+        }
+
+        void Update()
+        {
+            if (!nickEditing) return;
+
+            Input2D.EnsureTick();
+
+            if (recordsPanel == null || !recordsPanel.activeSelf)
+            {
+                CancelNickEdit();
+                return;
+            }
+
+            if (nickKeyboard != null)
+            {
+                if (nickKeyboard.status == TouchScreenKeyboard.Status.Done)
+                {
+                    nickDraft = G2Nick.Filter(nickKeyboard.text);
+                    CommitNick();
+                    return;
+                }
+
+                if (nickKeyboard.status == TouchScreenKeyboard.Status.Canceled)
+                {
+                    CancelNickEdit();
+                    return;
+                }
+
+                if (nickKeyboard.text != null) nickDraft = G2Nick.Filter(nickKeyboard.text);
+            }
+            else
+            {
+                if (!string.IsNullOrEmpty(Input2D.TextInput))
+                {
+                    nickDraft = G2Nick.Filter(nickDraft + Input2D.TextInput);
+                }
+
+                if (Input2D.BackspacePressed && nickDraft.Length > 0)
+                {
+                    nickDraft = nickDraft.Substring(0, nickDraft.Length - 1);
+                }
+
+                if (Input2D.EnterPressed)
+                {
+                    CommitNick();
+                    return;
+                }
+            }
+
+            if (nickDraft.Length > G2Nick.MaxLength)
+            {
+                nickDraft = nickDraft.Substring(0, G2Nick.MaxLength);
+            }
+
+            RefreshNickLabel();
         }
 
         void ToggleSound()
@@ -465,11 +615,13 @@ namespace FiveLineRace
             int best = Game2Manager.Instance != null ? Game2Manager.Instance.Best : 0;
             recordsHint.text = "ЛУЧШИЙ РЕЗУЛЬТАТ: " + best + " М   ·   СЧЁТ = МЕТРЫ + 25 ◆";
 
+            RefreshNickLabel();
+
             for (int r = 0; r < RecordRows; r++)
             {
-                for (int c = 0; c < 4; c++)
+                for (int c = 0; c < RecordColumns; c++)
                 {
-                    recordCells[r * 4 + c].text = string.Empty;
+                    recordCells[r * RecordColumns + c].text = string.Empty;
                 }
 
                 if (r >= list.Count) continue;
@@ -478,18 +630,22 @@ namespace FiveLineRace
                 bool hot = r + 1 == highlightPlace;
                 Color row = hot ? G2.Cyan : new Color(0.85f, 0.9f, 1f, 1f);
 
-                Text place = recordCells[r * 4];
+                Text place = recordCells[r * RecordColumns];
                 place.text = "#" + (r + 1);
                 place.color = r == 0 ? G2.Gold : row;
 
-                recordCells[r * 4 + 1].text = record.score.ToString();
-                recordCells[r * 4 + 1].color = row;
+                Text name = recordCells[r * RecordColumns + 1];
+                name.text = string.IsNullOrEmpty(record.name) ? "—" : record.name;
+                name.color = hot ? G2.Cyan : new Color(0.78f, 0.84f, 0.96f, 0.95f);
 
-                recordCells[r * 4 + 2].text = record.distance + " М";
-                recordCells[r * 4 + 2].color = row;
+                recordCells[r * RecordColumns + 2].text = record.score.ToString();
+                recordCells[r * RecordColumns + 2].color = row;
 
-                recordCells[r * 4 + 3].text = "◆ " + record.coins;
-                recordCells[r * 4 + 3].color = hot ? G2.Gold : new Color(1f, 0.85f, 0.4f, 0.85f);
+                recordCells[r * RecordColumns + 3].text = record.distance + " М";
+                recordCells[r * RecordColumns + 3].color = row;
+
+                recordCells[r * RecordColumns + 4].text = "◆ " + record.coins;
+                recordCells[r * RecordColumns + 4].color = hot ? G2.Gold : new Color(1f, 0.85f, 0.4f, 0.85f);
             }
         }
 
