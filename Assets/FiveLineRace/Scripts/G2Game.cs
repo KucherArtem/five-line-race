@@ -283,7 +283,7 @@ namespace FiveLineRace
             }
         }
 
-        void StartRun()
+        public void StartRun()
         {
             StopAllCoroutines();
             Time.timeScale = 1f;
@@ -322,7 +322,7 @@ namespace FiveLineRace
         /// Выход из заезда в меню по системному «назад» (свайп назад на Android, Esc на Windows).
         /// Работает и во время заезда, и на экране аварии.
         /// </summary>
-        void ExitRun()
+        public void ExitRun()
         {
             StopAllCoroutines();
             Time.timeScale = 1f;

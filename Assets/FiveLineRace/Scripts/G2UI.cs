@@ -166,8 +166,10 @@ namespace FiveLineRace
 
             MakeButton(crash, "RecordsButton", "ТАБЛИЦА РЕКОРДОВ", new Vector2(0f, -300f), new Vector2(700f, 108f), OpenRecords);
 
+            MakeButton(crash, "FinishButton", "ЗАВЕРШИТЬ", new Vector2(0f, -430f), new Vector2(700f, 108f), ExitToMenu);
+
             crashPrompt = MakeText(crash, "Prompt", "НАЖМИТЕ, ЧТОБЫ ПОВТОРИТЬ", 44, Color.white, center, center,
-                new Vector2(0f, -430f), new Vector2(1150f, 90f));
+                new Vector2(0f, -555f), new Vector2(1150f, 90f));
 
             crashPanel.SetActive(false);
 
@@ -199,8 +201,8 @@ namespace FiveLineRace
                 new Vector2(0f, 692f), new Vector2(900f, 50f));
 
             string[] headers = { "№", "СЧЁТ", "ДИСТ.", "МОНЕТЫ" };
-            float[] xs = { -410f, -190f, 150f, 420f };
-            float[] widths = { 90f, 300f, 280f, 170f };
+            float[] xs = { -320f, -150f, 95f, 318f };
+            float[] widths = { 80f, 240f, 210f, 170f };
 
             for (int c = 0; c < 4; c++)
             {
@@ -294,7 +296,9 @@ namespace FiveLineRace
             carsHint = MakeText(panel, "Hint", "", 30, FaintText, center, center,
                 new Vector2(0f, -672f), new Vector2(1000f, 50f));
 
-            MakeButton(panel, "Back", "НАЗАД", new Vector2(0f, -812f), new Vector2(420f, 100f), CloseOverlays);
+            MakeButton(panel, "Start", "НАЧАТЬ", new Vector2(0f, -775f), new Vector2(640f, 110f), StartFromGarage, 38);
+
+            MakeButton(panel, "Back", "НАЗАД", new Vector2(0f, -900f), new Vector2(420f, 84f), CloseOverlays, 32);
 
             carsPanel.SetActive(false);
             RefreshCars();
@@ -374,6 +378,18 @@ namespace FiveLineRace
         {
             RefreshSoundLabel();
             settingsPanel.SetActive(true);
+        }
+
+        /// <summary>Кнопка «ЗАВЕРШИТЬ» на экране аварии: выйти в главное меню.</summary>
+        void ExitToMenu()
+        {
+            if (Game2Manager.Instance != null) Game2Manager.Instance.ExitRun();
+        }
+
+        /// <summary>Кнопка «НАЧАТЬ» в гараже: сразу запустить заезд.</summary>
+        void StartFromGarage()
+        {
+            if (Game2Manager.Instance != null) Game2Manager.Instance.StartRun();
         }
 
         public void CloseOverlays()

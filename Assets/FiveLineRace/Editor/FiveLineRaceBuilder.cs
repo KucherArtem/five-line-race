@@ -20,6 +20,10 @@ namespace FiveLineRace.EditorTools
         public const string ScenePath = "Assets/Scenes/FiveLineRace.unity";
         const string ProjectRoot = "Assets/FiveLineRace";
         const string ResourcesDir = ProjectRoot + "/Resources";
+        const string ArtDir = ProjectRoot + "/Art";
+        const string IconPath = ArtDir + "/app-icon.png";
+        const string IconBgPath = ArtDir + "/app-icon-bg.png";
+        const string IconFgPath = ArtDir + "/app-icon-fg.png";
         const string MaterialPath = ResourcesDir + "/TurboUnlit.mat";
         const string WindowsBuildPath = "Builds/Windows/FiveLineRace.exe";
         const string AndroidBuildPath = "Builds/Android/FiveLineRace.apk";
@@ -108,6 +112,7 @@ namespace FiveLineRace.EditorTools
             EnsureFolders();
             ConfigurePlayer();
             EnsureMaterialAsset();
+            EnsureAppIcon();
             EnsureScene();
             EnsureBuildSettings();
             AssetDatabase.SaveAssets();
@@ -119,6 +124,7 @@ namespace FiveLineRace.EditorTools
         {
             if (!Directory.Exists("Assets/Scenes")) Directory.CreateDirectory("Assets/Scenes");
             if (!Directory.Exists(ResourcesDir)) Directory.CreateDirectory(ResourcesDir);
+            if (!Directory.Exists(ArtDir)) Directory.CreateDirectory(ArtDir);
             if (!Directory.Exists("Builds")) Directory.CreateDirectory("Builds");
         }
 
@@ -227,6 +233,232 @@ namespace FiveLineRace.EditorTools
             else material.color = Color.white;
 
             AssetDatabase.CreateAsset(material, MaterialPath);
+        }
+
+        // ---------------- Иконка приложения ----------------
+
+        /// <summary>
+        /// Рисует иконку по первой (оранжевой) машине из гаража:
+        /// тёмная трасса с неоновыми краями и машиной «НЕОН» сверху.
+        /// Заодно готовит слои адаптивной иконки Android.
+        /// </summary>
+        static void EnsureAppIcon()
+        {
+            WriteIcon(IconPath, 512, true, false, 0.66f);
+            WriteIcon(IconBgPath, 432, false, false, 0f);
+            WriteIcon(IconFgPath, 432, true, true, 0.58f);
+
+            Texture2D icon = AssetDatabase.LoadAssetAtPath<Texture2D>(IconPath);
+            Texture2D bg = AssetDatabase.LoadAssetAtPath<Texture2D>(IconBgPath);
+            Texture2D fg = AssetDatabase.LoadAssetAtPath<Texture2D>(IconFgPath);
+
+            if (icon == null)
+            {
+                Debug.LogWarning("[FiveLineRace] Не удалось загрузить иконку приложения.");
+                return;
+            }
+
+            PlayerSettings.SetIcons(NamedBuildTarget.Android, new[] { icon }, IconKind.Application);
+
+            // Windows ждёт набор из нескольких размеров: один и тот же
+            // исходник Unity масштабирует под каждый слот.
+            int standaloneSizes = 8;
+            try
+            {
+                int[] sizes = PlayerSettings.GetIconSizes(NamedBuildTarget.Standalone, IconKind.Application);
+                if (sizes != null && sizes.Length > 0) standaloneSizes = sizes.Length;
+            }
+            catch (Exception)
+            {
+                // Оставляем значение по умолчанию.
+            }
+
+            var standaloneIcons = new Texture2D[standaloneSizes];
+            for (int i = 0; i < standaloneIcons.Length; i++) standaloneIcons[i] = icon;
+            PlayerSettings.SetIcons(NamedBuildTarget.Standalone, standaloneIcons, IconKind.Application);
+
+            if (bg != null && fg != null)
+            {
+                SetAdaptiveIcon(bg, fg);
+            }
+        }
+
+        /// <summary>
+        /// Android 8+ рисует иконку в маске; если платформа поддерживает
+        /// адаптивные слои, подставляем фон и машину отдельно.
+        /// </summary>
+        static void SetAdaptiveIcon(Texture2D background, Texture2D foreground)
+        {
+            try
+            {
+                PlatformIconKind[] kinds = PlayerSettings.GetSupportedIconKinds(NamedBuildTarget.Android);
+                if (kinds == null) return;
+
+                for (int i = 0; i < kinds.Length; i++)
+                {
+                    PlatformIconKind kind = kinds[i];
+                    if (kind == null) continue;
+
+                    string label = kind.ToString();
+                    if (label.IndexOf("adaptive", StringComparison.OrdinalIgnoreCase) < 0) continue;
+
+                    PlatformIcon[] icons = PlayerSettings.GetPlatformIcons(NamedBuildTarget.Android, kind);
+                    if (icons == null || icons.Length == 0) return;
+
+                    for (int j = 0; j < icons.Length; j++)
+                    {
+                        icons[j].SetTextures(new[] { background, foreground });
+                    }
+
+                    PlayerSettings.SetPlatformIcons(NamedBuildTarget.Android, kind, icons);
+                    return;
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[FiveLineRace] Адаптивная иконка не настроена: " + e.Message);
+            }
+        }
+
+        static void WriteIcon(string path, int size, bool withCar, bool transparent, float carFactor)
+        {
+            Texture2D texture = RenderIcon(size, withCar, transparent, carFactor);
+            File.WriteAllBytes(path, texture.EncodeToPNG());
+            UnityEngine.Object.DestroyImmediate(texture);
+
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+
+            var importer = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (importer != null)
+            {
+                importer.textureType = TextureImporterType.Default;
+                importer.alphaIsTransparency = true;
+                importer.mipmapEnabled = false;
+                importer.maxTextureSize = 512;
+                importer.textureCompression = TextureImporterCompression.Uncompressed;
+                importer.wrapMode = TextureWrapMode.Clamp;
+                importer.SaveAndReimport();
+            }
+        }
+
+        static Texture2D RenderIcon(int size, bool withCar, bool transparent, float carFactor)
+        {
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            texture.name = "FiveLineRaceAppIcon";
+            var pixels = new Color[size * size];
+
+            Color bottom = new Color(0.008f, 0.012f, 0.035f);
+            Color top = new Color(0.025f, 0.03f, 0.085f);
+
+            for (int y = 0; y < size; y++)
+            {
+                float v = y / (float)(size - 1);
+
+                for (int x = 0; x < size; x++)
+                {
+                    int index = y * size + x;
+
+                    if (transparent)
+                    {
+                        pixels[index] = new Color(0f, 0f, 0f, 0f);
+                        continue;
+                    }
+
+                    float u = x / (float)(size - 1);
+                    float dx = u - 0.5f;
+                    float dy = v - 0.5f;
+                    float distance = Mathf.Sqrt(dx * dx + dy * dy);
+
+                    // Тёплое свечение под машиной.
+                    float glow = Mathf.Clamp01(1f - distance * 1.9f);
+                    glow *= glow;
+
+                    Color color = Color.Lerp(bottom, top, v);
+                    color += new Color(1f, 0.33f, 0.12f) * (glow * 0.5f);
+
+                    // Неоновые края трассы: бирюзовый слева, розовый справа.
+                    float fade = Mathf.Clamp01(Mathf.Min(v, 1f - v) * 9f);
+                    color += G2.Cyan * (NeonLine(u, 0.135f) * 0.55f * fade);
+                    color += G2.Magenta * (NeonLine(u, 0.865f) * 0.55f * fade);
+
+                    color.a = 1f;
+                    pixels[index] = color;
+                }
+            }
+
+            if (withCar)
+            {
+                DrawCar(pixels, size, carFactor);
+            }
+
+            texture.SetPixels(pixels);
+            texture.Apply(false, false);
+            return texture;
+        }
+
+        /// <summary>Мягкая вертикальная неоновая линия: 1 в центре, 0 на краях.</summary>
+        static float NeonLine(float u, float center)
+        {
+            float d = Mathf.Abs(u - center);
+            return Mathf.Clamp01(1f - d / 0.016f);
+        }
+
+        static void DrawCar(Color[] pixels, int size, float carFactor)
+        {
+            List<VehiclePart> parts = G2VehicleArt.Build(G2Cars.All[0]);
+
+            // 2.35 — примерная высота машины вместе с фарами.
+            float scale = size * carFactor / 2.35f;
+            float center = size * 0.5f;
+            float outline = 3.5f;
+
+            // Светлый контур, чтобы тёмные колёса читались на тёмном фоне.
+            Color edge = new Color(0.23f, 0.27f, 0.38f, 0.95f);
+            for (int i = 0; i < parts.Count; i++)
+            {
+                VehiclePart part = parts[i];
+                FillRect(pixels, size,
+                    center + part.X * scale, center + part.Y * scale,
+                    part.W * scale + outline * 2f, part.H * scale + outline * 2f, edge);
+            }
+
+            for (int i = 0; i < parts.Count; i++)
+            {
+                VehiclePart part = parts[i];
+                FillRect(pixels, size,
+                    center + part.X * scale, center + part.Y * scale,
+                    part.W * scale, part.H * scale, part.Color);
+            }
+        }
+
+        static void FillRect(Color[] pixels, int size, float cx, float cy, float w, float h, Color color)
+        {
+            int x0 = Mathf.Max(0, Mathf.FloorToInt(cx - w * 0.5f));
+            int x1 = Mathf.Min(size - 1, Mathf.CeilToInt(cx + w * 0.5f));
+            int y0 = Mathf.Max(0, Mathf.FloorToInt(cy - h * 0.5f));
+            int y1 = Mathf.Min(size - 1, Mathf.CeilToInt(cy + h * 0.5f));
+
+            for (int y = y0; y <= y1; y++)
+            {
+                for (int x = x0; x <= x1; x++)
+                {
+                    int index = y * size + x;
+                    Color dst = pixels[index];
+
+                    if (color.a >= 1f)
+                    {
+                        pixels[index] = color;
+                        continue;
+                    }
+
+                    float a = color.a;
+                    pixels[index] = new Color(
+                        color.r * a + dst.r * (1f - a),
+                        color.g * a + dst.g * (1f - a),
+                        color.b * a + dst.b * (1f - a),
+                        1f);
+                }
+            }
         }
 
         static void EnsureScene()
