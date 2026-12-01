@@ -51,6 +51,7 @@ namespace FiveLineRace
         float nextLifeAt;
         int carId;
         int crashPlace;
+        int crashRecordId;
         bool pressConsumed;
 
         /// <summary>
@@ -199,7 +200,7 @@ namespace FiveLineRace
                 ui.SetHud(Score, Best, Coins, Speed);
                 G2Audio.SetEngine(0f, false);
 
-                if (!pointerOnButton && !pressConsumed && !ui.OverlayOpen &&
+                if (!pointerOnButton && !pressConsumed && !ui.OverlayOpen && !ui.NickEditing &&
                     Input2D.Confirm && Time.unscaledTime - crashTime > 0.8f)
                 {
                     StartRun();
@@ -249,7 +250,7 @@ namespace FiveLineRace
             PlayerPrefs.SetInt(BestKey, Best);
             PlayerPrefs.Save();
 
-            crashPlace = G2Records.Submit(G2Nick.Value, Score, Mathf.FloorToInt(Distance), Coins);
+            crashPlace = G2Records.Submit(G2Nick.Value, Score, Mathf.FloorToInt(Distance), Coins, out crashRecordId);
 
             car.Crash();
             if (shake != null) shake.Shake(0.45f, 0.35f);
@@ -353,6 +354,12 @@ namespace FiveLineRace
 
             State = Game2State.Menu;
             inputUnlockTime = Time.unscaledTime + 0.4f;
+        }
+
+        /// <summary>Записывает имя, введённое на экране аварии, в последний заезд.</summary>
+        public void RenameCrashRecord(string nickname)
+        {
+            G2Records.Rename(crashRecordId, nickname);
         }
 
         /// <summary>Закрывает игру: кнопка «ВЫХОД» и системный «назад» в главном меню.</summary>

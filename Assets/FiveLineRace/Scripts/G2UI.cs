@@ -169,12 +169,18 @@ namespace FiveLineRace
             crashPlaceText = MakeText(crash, "Place", "", 34, G2.Cyan, center, center,
                 new Vector2(0f, -150f), new Vector2(900f, 50f));
 
-            MakeButton(crash, "RecordsButton", "ТАБЛИЦА РЕКОРДОВ", new Vector2(0f, -300f), new Vector2(700f, 108f), OpenRecords);
+            nickButton = MakeButton(crash, "Nick", NickLabel(false), new Vector2(0f, -240f),
+                new Vector2(640f, 80f), ToggleNick, 30);
 
-            MakeButton(crash, "FinishButton", "ЗАВЕРШИТЬ", new Vector2(0f, -430f), new Vector2(700f, 108f), ExitToMenu);
+            nickHint = MakeText(crash, "NickHint", "", 24, FaintText, center, center,
+                new Vector2(0f, -298f), new Vector2(1000f, 40f));
+
+            MakeButton(crash, "RecordsButton", "ТАБЛИЦА РЕКОРДОВ", new Vector2(0f, -375f), new Vector2(700f, 100f), OpenRecords);
+
+            MakeButton(crash, "FinishButton", "ЗАВЕРШИТЬ", new Vector2(0f, -490f), new Vector2(700f, 100f), ExitToMenu);
 
             crashPrompt = MakeText(crash, "Prompt", "НАЖМИТЕ, ЧТОБЫ ПОВТОРИТЬ", 44, Color.white, center, center,
-                new Vector2(0f, -555f), new Vector2(1150f, 90f));
+                new Vector2(0f, -590f), new Vector2(1150f, 90f));
 
             crashPanel.SetActive(false);
 
@@ -233,13 +239,7 @@ namespace FiveLineRace
                 new Vector2(0f, 250f), new Vector2(900f, 90f));
 
             recordsHint = MakeText(panel, "Hint", "", 26, FaintText, center, center,
-                new Vector2(0f, -238f), new Vector2(1000f, 50f));
-
-            nickButton = MakeButton(panel, "Nick", NickLabel(false), new Vector2(0f, -350f),
-                new Vector2(640f, 88f), ToggleNick, 30);
-
-            nickHint = MakeText(panel, "NickHint", "ИМЯ ПОПАДЁТ В НОВЫЕ РЕКОРДЫ", 24, FaintText,
-                center, center, new Vector2(0f, -420f), new Vector2(1000f, 44f));
+                new Vector2(0f, -280f), new Vector2(1000f, 50f));
 
             MakeButton(panel, "Back", "НАЗАД", new Vector2(0f, -540f), new Vector2(420f, 110f), CloseOverlays);
 
@@ -381,6 +381,7 @@ namespace FiveLineRace
 
         public void OpenRecords()
         {
+            CommitNick();
             RefreshRecords();
             recordsPanel.SetActive(true);
         }
@@ -407,6 +408,7 @@ namespace FiveLineRace
         /// <summary>Кнопка «ЗАВЕРШИТЬ» на экране аварии: выйти в главное меню.</summary>
         void ExitToMenu()
         {
+            CommitNick();
             if (Game2Manager.Instance != null) Game2Manager.Instance.ExitRun();
         }
 
@@ -464,7 +466,14 @@ namespace FiveLineRace
             nickEditing = false;
             CloseNickKeyboard();
             G2Nick.Save(nickDraft);
+            if (Game2Manager.Instance != null) Game2Manager.Instance.RenameCrashRecord(G2Nick.Value);
             RefreshNickLabel();
+        }
+
+        /// <summary>Идёт ввод имени на экране аварии (заезд не перезапускается).</summary>
+        public bool NickEditing
+        {
+            get { return nickEditing; }
         }
 
         /// <summary>Отменяет ввод ника (системный «назад»): сохранённое имя не меняется.</summary>
@@ -497,9 +506,9 @@ namespace FiveLineRace
 
             if (nickHint != null)
             {
-                nickHint.text = nickEditing
-                    ? "ВВЕДИТЕ ИМЯ · ENTER — СОХРАНИТЬ"
-                    : "ИМЯ ПОПАДЁТ В НОВЫЕ РЕКОРДЫ";
+                if (nickEditing) nickHint.text = "ВВЕДИТЕ ИМЯ · ENTER — СОХРАНИТЬ";
+                else if (highlightPlace > 0) nickHint.text = "ИМЯ ДЛЯ НОВОГО РЕКОРДА";
+                else nickHint.text = "ИМЯ ДЛЯ СЛЕДУЮЩЕГО РЕКОРДА";
             }
         }
 
@@ -509,9 +518,15 @@ namespace FiveLineRace
 
             Input2D.EnsureTick();
 
-            if (recordsPanel == null || !recordsPanel.activeSelf)
+            if (crashPanel == null || !crashPanel.activeSelf)
             {
                 CancelNickEdit();
+                return;
+            }
+
+            if (recordsPanel != null && recordsPanel.activeSelf)
+            {
+                CommitNick();
                 return;
             }
 
@@ -624,8 +639,6 @@ namespace FiveLineRace
 
             int best = Game2Manager.Instance != null ? Game2Manager.Instance.Best : 0;
             recordsHint.text = "ЛУЧШИЙ РЕЗУЛЬТАТ: " + best + " М   ·   СЧЁТ = МЕТРЫ + 25 ◆";
-
-            RefreshNickLabel();
 
             for (int r = 0; r < RecordRows; r++)
             {
@@ -878,9 +891,12 @@ namespace FiveLineRace
                 {
                     crashPlaceText.text = string.Empty;
                 }
+
+                RefreshNickLabel();
             }
             else
             {
+                CancelNickEdit();
                 highlightPlace = 0;
             }
             crashPanel.SetActive(show);

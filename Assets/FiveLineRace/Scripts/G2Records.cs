@@ -8,6 +8,7 @@ namespace FiveLineRace
     [Serializable]
     public class G2Record
     {
+        public int id;
         public string name;
         public int score;
         public int distance;
@@ -71,12 +72,22 @@ namespace FiveLineRace
 
         /// <summary>
         /// Добавляет заезд в таблицу. Возвращает место (1..Max) или 0,
-        /// если результат не попал в таблицу.
+        /// если результат не попал в таблицу. recordId позволяет позже
+        /// записать в эту же запись имя, введённое на экране аварии.
         /// </summary>
-        public static int Submit(string nickname, int score, int distance, int coins)
+        public static int Submit(string nickname, int score, int distance, int coins, out int recordId)
         {
             var list = Load();
             var entry = new G2Record(nickname, score, Mathf.Max(0, distance), Mathf.Max(0, coins));
+
+            int nextId = 1;
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (list[i].id >= nextId) nextId = list[i].id + 1;
+            }
+
+            entry.id = nextId;
+            recordId = nextId;
 
             int place = list.Count;
             for (int i = 0; i < list.Count; i++)
@@ -93,6 +104,22 @@ namespace FiveLineRace
             Save(list);
 
             return place < Max ? place + 1 : 0;
+        }
+
+        /// <summary>Записывает имя в заезд, добавленный последним (если он остался в таблице).</summary>
+        public static void Rename(int recordId, string nickname)
+        {
+            if (recordId <= 0) return;
+
+            var list = Load();
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (list[i].id != recordId) continue;
+
+                list[i].name = nickname;
+                Save(list);
+                return;
+            }
         }
 
         static int Compare(G2Record a, G2Record b)
