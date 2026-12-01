@@ -30,13 +30,14 @@ namespace FiveLineRace
         Text[] carStatus;
         Image[] carFrames;
         CanvasGroup[] carPreviews;
+        GameObject[] carLocks;
         GameObject menuPanel;
         GameObject crashPanel;
         GameObject recordsPanel;
         GameObject carsPanel;
         GameObject settingsPanel;
         GameObject livesRoot;
-        CanvasGroup[] tireIcons;
+        CanvasGroup[] lifeIcons;
         Image flash;
         Coroutine flashRoutine;
         Coroutine speedPopRoutine;
@@ -275,6 +276,7 @@ namespace FiveLineRace
             carStatus = new Text[count];
             carFrames = new Image[count];
             carPreviews = new CanvasGroup[count];
+            carLocks = new GameObject[count];
 
             for (int i = 0; i < count; i++)
             {
@@ -307,6 +309,8 @@ namespace FiveLineRace
 
                 BuildCarPreview(preview, skin, PreviewScale(skin.Kind), new Vector2(0f, 45f));
 
+                carLocks[i] = BuildLockIcon(card);
+
                 carNames[i] = MakeText(card, "Name", skin.Name, 28, Color.white, center, center,
                     new Vector2(0f, -100f), new Vector2(380f, 40f));
                 carStatus[i] = MakeText(card, "Status", "", 22, FaintText, center, center,
@@ -326,6 +330,52 @@ namespace FiveLineRace
 
             carsPanel.SetActive(false);
             RefreshCars();
+        }
+
+        /// <summary>
+        /// Полупрозрачный замок поверх превью закрытой машины. Собран из
+        /// прямоугольников, поэтому не зависит от шрифтов и эмодзи.
+        /// </summary>
+        GameObject BuildLockIcon(Transform parent)
+        {
+            Vector2 center = new Vector2(0.5f, 0.5f);
+
+            var root = MakeRect(parent, "Lock");
+            root.anchorMin = center;
+            root.anchorMax = center;
+            root.pivot = center;
+            root.anchoredPosition = new Vector2(0f, 45f);
+            root.sizeDelta = new Vector2(110f, 110f);
+
+            Color metal = new Color(1f, 1f, 1f, 0.72f);
+            Color body = new Color(1f, 1f, 1f, 0.55f);
+            Color outline = new Color(0.02f, 0.03f, 0.06f, 0.55f);
+
+            // Дужка: верхняя перекладина и две ножки.
+            MakeLockPart(root, "ShackleTop", metal, outline,
+                new Vector2(0f, 28f), new Vector2(52f, 10f));
+            MakeLockPart(root, "ShackleLeft", metal, outline,
+                new Vector2(-26f, 9f), new Vector2(10f, 36f));
+            MakeLockPart(root, "ShackleRight", metal, outline,
+                new Vector2(26f, 9f), new Vector2(10f, 36f));
+
+            // Корпус и замочная скважина.
+            MakeLockPart(root, "Body", body, outline,
+                new Vector2(0f, -21f), new Vector2(74f, 58f));
+            MakeImage(root, "Keyhole", new Color(0.02f, 0.03f, 0.06f, 0.7f), center, center,
+                new Vector2(0f, -21f), new Vector2(9f, 24f));
+
+            return root.gameObject;
+        }
+
+        /// <summary>Деталь замка с тёмным контуром, чтобы он читался на светлых кузовах.</summary>
+        void MakeLockPart(Transform parent, string name, Color color, Color outline,
+            Vector2 pos, Vector2 size)
+        {
+            Vector2 center = new Vector2(0.5f, 0.5f);
+            MakeImage(parent, name + "Outline", outline, center, center,
+                pos, size + new Vector2(6f, 6f));
+            MakeImage(parent, name, color, center, center, pos, size);
         }
 
         // ---------- Настройки ----------
@@ -752,6 +802,7 @@ namespace FiveLineRace
                 bool active = i == selected;
 
                 carPreviews[i].alpha = unlocked ? 1f : 0.32f;
+                if (carLocks[i] != null) carLocks[i].SetActive(!unlocked);
                 carNames[i].color = unlocked ? Color.white : FaintText;
                 carFrames[i].color = active
                     ? G2.Cyan
@@ -806,7 +857,7 @@ namespace FiveLineRace
             }
         }
 
-        /// <summary>Покрышки-жизни вертикальной колонкой в правом верхнем углу, под спидометром.</summary>
+        /// <summary>Сердечки-жизни вертикальной колонкой в правом верхнем углу, под спидометром.</summary>
         void BuildLives(RectTransform root)
         {
             var holder = MakeRect(root, "Lives");
@@ -817,8 +868,8 @@ namespace FiveLineRace
             holder.sizeDelta = Vector2.zero;
             livesRoot = holder.gameObject;
 
-            tireIcons = new CanvasGroup[G2.MaxLives];
-            Sprite tireSprite = CreateTireSprite();
+            lifeIcons = new CanvasGroup[G2.MaxLives];
+            Sprite heartSprite = CreateHeartSprite();
             Vector2 center = new Vector2(0.5f, 0.5f);
 
             // Лёгкая подложка: дорога за иконками не мешает читать жизни.
@@ -827,17 +878,17 @@ namespace FiveLineRace
 
             for (int i = 0; i < G2.MaxLives; i++)
             {
-                var cell = MakeRect(holder, "Tire" + i);
+                var cell = MakeRect(holder, "Heart" + i);
                 cell.anchorMin = Vector2.one;
                 cell.anchorMax = Vector2.one;
                 cell.pivot = new Vector2(0.5f, 0.5f);
                 cell.anchoredPosition = new Vector2(-62f, -196f - i * 72f);
                 cell.sizeDelta = new Vector2(64f, 64f);
 
-                tireIcons[i] = cell.gameObject.AddComponent<CanvasGroup>();
+                lifeIcons[i] = cell.gameObject.AddComponent<CanvasGroup>();
 
-                var icon = MakeImage(cell, "Tire", Color.white, center, center, Vector2.zero, new Vector2(64f, 64f));
-                icon.sprite = tireSprite;
+                var icon = MakeImage(cell, "Heart", Color.white, center, center, Vector2.zero, new Vector2(64f, 64f));
+                icon.sprite = heartSprite;
                 icon.preserveAspect = true;
             }
 
@@ -896,60 +947,66 @@ namespace FiveLineRace
             AddHitArea(rt, action);
         }
 
-        /// <summary>Круглая покрышка сверху: резиновый протектор, диск и ступица.</summary>
-        static Sprite CreateTireSprite()
+        /// <summary>Красное сердечко для жизней: мягкие блики и сглаженные края.</summary>
+        static Sprite CreateHeartSprite()
         {
             const int size = 96;
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
             tex.filterMode = FilterMode.Bilinear;
             tex.wrapMode = TextureWrapMode.Clamp;
 
-            Color rubber = new Color(0.05f, 0.05f, 0.08f);
-            Color tread = new Color(0.13f, 0.13f, 0.19f);
-            Color rim = new Color(0.58f, 0.61f, 0.69f);
-            Color hub = new Color(0.16f, 0.17f, 0.22f);
+            Color top = new Color(1f, 0.22f, 0.28f);
+            Color bottom = new Color(0.62f, 0.03f, 0.10f);
             var px = new Color[size * size];
 
             for (int y = 0; y < size; y++)
             {
                 for (int x = 0; x < size; x++)
                 {
-                    float dx = (x + 0.5f) / size * 2f - 1f;
-                    float dy = (y + 0.5f) / size * 2f - 1f;
-                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    int hits = 0;
+                    Color sum = Color.black;
 
-                    Color c;
-                    float alpha = 1f;
+                    // 3×3 подпикселя дают гладкий край без рваных ступенек.
+                    for (int sy = 0; sy < 3; sy++)
+                    {
+                        for (int sx = 0; sx < 3; sx++)
+                        {
+                            float u = (x + (sx + 0.5f) / 3f) / size * 2f - 1f;
+                            float v = (y + (sy + 0.5f) / 3f) / size * 2f - 1f;
 
-                    if (r > 0.98f)
-                    {
-                        c = new Color(0f, 0f, 0f, 0f);
-                        alpha = 0f;
-                    }
-                    else if (r > 0.66f)
-                    {
-                        // Протектор: чередующиеся сектора.
-                        float angle = Mathf.Atan2(dy, dx) + Mathf.PI;
-                        int sector = Mathf.FloorToInt(angle / (Mathf.PI * 2f) * 24f);
-                        c = (sector % 2 == 0) ? rubber : tread;
-                    }
-                    else if (r > 0.2f)
-                    {
-                        c = rim;
-                    }
-                    else
-                    {
-                        c = hub;
+                            float hx = u * 1.08f;
+                            float hy = v * 1.08f;
+
+                            // Классическая формула сердца: (x² + y² − 1)³ − x²y³ ≤ 0.
+                            float a = hx * hx + hy * hy - 1f;
+                            float inside = a * a * a - hx * hx * hy * hy * hy;
+                            if (inside > 0f) continue;
+
+                            hits++;
+                            Color c = Color.Lerp(bottom, top, Mathf.InverseLerp(-1.1f, 0.95f, hy));
+
+                            // Мягкий блик на левой верхней доле.
+                            float ddx = (hx + 0.36f) / 0.26f;
+                            float ddy = (hy - 0.32f) / 0.18f;
+                            float glow = Mathf.Clamp01(1f - ddx * ddx - ddy * ddy);
+                            if (glow > 0f)
+                            {
+                                c = Color.Lerp(c, new Color(1f, 0.72f, 0.75f), glow * 0.5f);
+                            }
+
+                            sum += c;
+                        }
                     }
 
-                    // Мягкая кромка, чтобы кружок не был рваным.
-                    if (alpha > 0f && r > 0.9f)
+                    if (hits == 0)
                     {
-                        alpha = Mathf.InverseLerp(0.98f, 0.9f, r);
+                        px[y * size + x] = new Color(0f, 0f, 0f, 0f);
+                        continue;
                     }
 
-                    c.a = alpha;
-                    px[y * size + x] = c;
+                    Color color = sum / hits;
+                    color.a = hits / 9f;
+                    px[y * size + x] = color;
                 }
             }
 
@@ -1032,11 +1089,11 @@ namespace FiveLineRace
 
         public void SetLives(int lives)
         {
-            if (tireIcons == null) return;
+            if (lifeIcons == null) return;
 
-            for (int i = 0; i < tireIcons.Length; i++)
+            for (int i = 0; i < lifeIcons.Length; i++)
             {
-                tireIcons[i].alpha = i < lives ? 1f : 0.18f;
+                lifeIcons[i].alpha = i < lives ? 1f : 0.18f;
             }
         }
 
