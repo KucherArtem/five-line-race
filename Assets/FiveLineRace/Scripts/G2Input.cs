@@ -183,9 +183,9 @@ namespace FiveLineRace
             if (up && tracking)
             {
                 Vector2 d = pos - pressPos;
-                float minDistance = Mathf.Max(45f, Screen.height * 0.028f);
+                float minDistance = Mathf.Max(26f, Screen.height * 0.014f);
 
-                if (Mathf.Abs(d.x) > minDistance && Mathf.Abs(d.x) > Mathf.Abs(d.y) * 1.1f)
+                if (Mathf.Abs(d.x) > minDistance && Mathf.Abs(d.x) > Mathf.Abs(d.y) * 0.8f)
                 {
                     SwipeX = d.x > 0f ? 1 : -1;
                 }

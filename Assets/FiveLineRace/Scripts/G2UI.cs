@@ -138,16 +138,16 @@ namespace FiveLineRace
             menuCarText = MakeText(menu, "Car", "МАШИНА: " + G2Cars.All[G2Cars.Selected].Name, 32, SubText, center, center,
                 new Vector2(0f, -180f), new Vector2(1000f, 46f));
 
-            MakeButton(menu, "CarsButton", "МАШИНЫ", new Vector2(0f, -272f), new Vector2(452f, 100f), OpenCars);
-            MakeButton(menu, "RecordsButton", "РЕКОРДЫ", new Vector2(0f, -386f), new Vector2(452f, 100f), OpenRecords);
-            MakeButton(menu, "SettingsButton", "НАСТРОЙКИ", new Vector2(0f, -500f), new Vector2(452f, 100f), OpenSettings);
-            MakeButton(menu, "ExitButton", "ВЫХОД", new Vector2(0f, -614f), new Vector2(452f, 100f), QuitGame);
+            MakeButton(menu, "CarsButton", "МАШИНЫ", new Vector2(0f, -272f), new Vector2(600f, 120f), OpenCars, 44);
+            MakeButton(menu, "RecordsButton", "РЕКОРДЫ", new Vector2(0f, -408f), new Vector2(600f, 120f), OpenRecords, 44);
+            MakeButton(menu, "SettingsButton", "НАСТРОЙКИ", new Vector2(0f, -544f), new Vector2(600f, 120f), OpenSettings, 44);
+            MakeButton(menu, "ExitButton", "ВЫХОД", new Vector2(0f, -680f), new Vector2(600f, 120f), QuitGame, 44);
 
             menuPrompt = MakeText(menu, "Prompt", "НАЖМИТЕ, ЧТОБЫ НАЧАТЬ", 56, G2.Cyan, center, center,
-                new Vector2(0f, -724f), new Vector2(1100f, 90f));
+                new Vector2(0f, -782f), new Vector2(1100f, 90f));
 
             MakeText(menu, "Version", "ПРОТОТИП · 5 ПОЛОС · " + G2Version.Display, 24, new Color(0.7f, 0.76f, 0.9f, 0.3f), center, center,
-                new Vector2(0f, -820f), new Vector2(700f, 40f));
+                new Vector2(0f, -862f), new Vector2(700f, 40f));
 
             // ---------- Экран аварии ----------
             crashPanel = MakePanel(root, "Crash", new Color(0.05f, 0.01f, 0.05f, 0.72f)).gameObject;
