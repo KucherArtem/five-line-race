@@ -56,6 +56,7 @@ namespace FiveLineRace
             public RectTransform rect;
             public System.Action action;
             public Text label;
+            public bool swallow;
         }
 
         readonly List<UiButton> buttons = new List<UiButton>();
@@ -140,15 +141,13 @@ namespace FiveLineRace
             MakeButton(menu, "CarsButton", "МАШИНЫ", new Vector2(0f, -272f), new Vector2(452f, 100f), OpenCars);
             MakeButton(menu, "RecordsButton", "РЕКОРДЫ", new Vector2(0f, -386f), new Vector2(452f, 100f), OpenRecords);
             MakeButton(menu, "SettingsButton", "НАСТРОЙКИ", new Vector2(0f, -500f), new Vector2(452f, 100f), OpenSettings);
+            MakeButton(menu, "ExitButton", "ВЫХОД", new Vector2(0f, -614f), new Vector2(452f, 100f), QuitGame);
 
             menuPrompt = MakeText(menu, "Prompt", "НАЖМИТЕ, ЧТОБЫ НАЧАТЬ", 56, G2.Cyan, center, center,
-                new Vector2(0f, -610f), new Vector2(1100f, 90f));
-
-            MakeText(menu, "Controls", "WINDOWS:  ←   →   ИЛИ   A / D", 30, FaintText, center, center,
-                new Vector2(0f, -690f), new Vector2(1000f, 50f));
+                new Vector2(0f, -724f), new Vector2(1100f, 90f));
 
             MakeText(menu, "Version", "ПРОТОТИП · 5 ПОЛОС · " + G2Version.Display, 24, new Color(0.7f, 0.76f, 0.9f, 0.3f), center, center,
-                new Vector2(0f, -790f), new Vector2(700f, 40f));
+                new Vector2(0f, -820f), new Vector2(700f, 40f));
 
             // ---------- Экран аварии ----------
             crashPanel = MakePanel(root, "Crash", new Color(0.05f, 0.01f, 0.05f, 0.72f)).gameObject;
@@ -196,6 +195,7 @@ namespace FiveLineRace
         void BuildRecords(RectTransform root)
         {
             recordsPanel = MakePanel(root, "Records", new Color(0.012f, 0.018f, 0.05f, 1f)).gameObject;
+            BlockPanel(recordsPanel);
             Transform panel = recordsPanel.transform;
             Vector2 center = new Vector2(0.5f, 0.5f);
 
@@ -251,6 +251,7 @@ namespace FiveLineRace
         void BuildCars(RectTransform root)
         {
             carsPanel = MakePanel(root, "Cars", new Color(0.012f, 0.018f, 0.05f, 1f)).gameObject;
+            BlockPanel(carsPanel);
             Transform panel = carsPanel.transform;
             Vector2 center = new Vector2(0.5f, 0.5f);
 
@@ -324,6 +325,7 @@ namespace FiveLineRace
         void BuildSettings(RectTransform root)
         {
             settingsPanel = MakePanel(root, "Settings", new Color(0.012f, 0.018f, 0.05f, 1f)).gameObject;
+            BlockPanel(settingsPanel);
             Transform panel = settingsPanel.transform;
             Vector2 center = new Vector2(0.5f, 0.5f);
 
@@ -393,6 +395,13 @@ namespace FiveLineRace
         {
             RefreshSoundLabel();
             settingsPanel.SetActive(true);
+        }
+
+        /// <summary>Кнопка «ВЫХОД» в главном меню: закрыть игру.</summary>
+        void QuitGame()
+        {
+            if (Game2Manager.Instance != null) Game2Manager.Instance.QuitGame();
+            else Application.Quit();
         }
 
         /// <summary>Кнопка «ЗАВЕРШИТЬ» на экране аварии: выйти в главное меню.</summary>
@@ -598,6 +607,7 @@ namespace FiveLineRace
 
                 if (RectTransformUtility.RectangleContainsScreenPoint(button.rect, point, null))
                 {
+                    if (button.swallow) return true;
                     if (button.action != null) button.action();
                     G2Audio.Play(Sfx.Click);
                     return true;
@@ -997,7 +1007,24 @@ namespace FiveLineRace
 
         void AddHitArea(RectTransform rect, System.Action action)
         {
-            buttons.Add(new UiButton { rect = rect, action = action });
+            AddHitArea(rect, action, false);
+        }
+
+        /// <summary>
+        /// Прозрачная область, которая перехватывает нажатие. Нужна панелям,
+        /// чтобы тап по пустому месту не попадал в кнопки под ними.
+        /// </summary>
+        void AddHitArea(RectTransform rect, System.Action action, bool swallow)
+        {
+            buttons.Add(new UiButton { rect = rect, action = action, swallow = swallow });
+        }
+
+        /// <summary>Панель перехватывает нажатия по пустым местам, чтобы они не доходили до меню.</summary>
+        void BlockPanel(GameObject panel)
+        {
+            if (panel == null) return;
+            var rect = panel.GetComponent<RectTransform>();
+            if (rect != null) AddHitArea(rect, null, true);
         }
 
         Text MakeText(Transform parent, string name, string content, int size, Color color,

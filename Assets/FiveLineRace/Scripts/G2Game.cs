@@ -211,7 +211,7 @@ namespace FiveLineRace
                 if (ui != null && ui.CancelNickEdit()) { }
                 else if (ui.OverlayOpen) ui.CloseOverlays();
                 else if (State == Game2State.Playing || State == Game2State.Crashed) ExitRun();
-                else if (Application.isMobilePlatform) Application.Quit();
+                else QuitGame();
             }
 
             FollowCurve();
@@ -353,6 +353,16 @@ namespace FiveLineRace
 
             State = Game2State.Menu;
             inputUnlockTime = Time.unscaledTime + 0.4f;
+        }
+
+        /// <summary>Закрывает игру: кнопка «ВЫХОД» и системный «назад» в главном меню.</summary>
+        public void QuitGame()
+        {
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.isPlaying = false;
+#else
+            Application.Quit();
+#endif
         }
 
         /// <summary>Пересобирает машину игрока под выбранную в гараже.</summary>
