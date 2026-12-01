@@ -25,6 +25,45 @@ namespace FiveLineRace
         /// <summary>Горизонтальный свайп за кадр: -1 влево, 1 вправо, 0 — нет.</summary>
         public static int SwipeX { get; private set; }
 
+        /// <summary>Шаг полосы, накопленный наклоном или экранной кнопкой.</summary>
+        static int pendingStep;
+
+        /// <summary>Наклон уже сработал и ждёт возврата телефона в нейтраль.</summary>
+        static bool tiltArmed = true;
+
+        /// <summary>Экранная кнопка «влево / вправо»: один тап — одна полоса.</summary>
+        public static void PressLaneButton(int direction)
+        {
+            pendingStep = direction > 0 ? 1 : -1;
+        }
+
+        /// <summary>Сбросить наклон при смене типа управления.</summary>
+        public static void ResetTilt()
+        {
+            pendingStep = 0;
+            tiltArmed = true;
+        }
+
+        /// <summary>
+        /// Один шаг смены полосы с учётом выбранного типа управления.
+        /// Стрелки и A/D работают всегда — удобно на Windows.
+        /// </summary>
+        public static int ConsumeLaneStep()
+        {
+            if (KeyDown(KeyCode.LeftArrow) || KeyDown(KeyCode.A)) return -1;
+            if (KeyDown(KeyCode.RightArrow) || KeyDown(KeyCode.D)) return 1;
+
+            if (G2Controls.Mode == G2Controls.ControlMode.Buttons ||
+                G2Controls.Mode == G2Controls.ControlMode.Tilt)
+            {
+                int step = pendingStep;
+                pendingStep = 0;
+                return step;
+            }
+
+            return SwipeX;
+        }
+
         /// <summary>Подтверждение действия (тап/пробел/Enter/R).</summary>
         public static bool Confirm
         {
@@ -196,7 +235,50 @@ namespace FiveLineRace
             if (KeyDown(KeyCode.LeftArrow) || KeyDown(KeyCode.A)) SwipeX = -1;
             if (KeyDown(KeyCode.RightArrow) || KeyDown(KeyCode.D)) SwipeX = 1;
 
+            if (G2Controls.Mode == G2Controls.ControlMode.Tilt) ReadTilt();
+
             lastPos = pos;
+        }
+
+        /// <summary>
+        /// Наклон телефона: одно срабатывание на наклон, следующее — только
+        /// после возврата в нейтраль. Иначе машина улетала бы через все полосы.
+        /// </summary>
+        static void ReadTilt()
+        {
+            const float threshold = 0.18f;
+            const float release = 0.08f;
+
+            float x;
+            bool available = false;
+
+#if ENABLE_INPUT_SYSTEM
+            var accelerometer = Accelerometer.current;
+            if (accelerometer != null)
+            {
+                x = accelerometer.acceleration.ReadValue().x;
+                available = true;
+            }
+            else
+            {
+                x = 0f;
+            }
+#else
+            x = Input.acceleration.x;
+            available = true;
+#endif
+
+            if (!available) return;
+
+            if (tiltArmed && Mathf.Abs(x) > threshold)
+            {
+                pendingStep = x > 0f ? 1 : -1;
+                tiltArmed = false;
+            }
+            else if (!tiltArmed && Mathf.Abs(x) < release)
+            {
+                tiltArmed = true;
+            }
         }
     }
 }

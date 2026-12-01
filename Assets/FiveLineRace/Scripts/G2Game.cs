@@ -258,6 +258,7 @@ namespace FiveLineRace
             G2Audio.SetEngine(0f, false);
             ui.Flash();
             ui.ShowLives(false);
+            ui.ShowControlPad(false);
 
             StartCoroutine(SlowMotion());
             StartCoroutine(ShowCrashLater());
@@ -291,6 +292,7 @@ namespace FiveLineRace
             Time.timeScale = 1f;
 
             ClearSpawned();
+            Input2D.ResetTilt();
 
             if (carVisual != null) carVisual.SetActive(true);
 
@@ -313,6 +315,7 @@ namespace FiveLineRace
             ui.ResetHud();
             ui.SetLives(Lives);
             ui.ShowLives(true);
+            ui.ShowControlPad(true);
 
             G2Audio.Play(Sfx.Start);
             G2Audio.SetEngine(0f, true);
@@ -330,6 +333,7 @@ namespace FiveLineRace
             Time.timeScale = 1f;
 
             ClearSpawned();
+            Input2D.ResetTilt();
 
             if (carVisual != null) carVisual.SetActive(false);
             car.ResetToCenter();
@@ -349,6 +353,7 @@ namespace FiveLineRace
             ui.ResetHud();
             ui.SetLives(G2.StartLives);
             ui.ShowLives(false);
+            ui.ShowControlPad(false);
             ui.SetHud(0, Best, 0, 0f);
             ui.ShowMenu(true);
 

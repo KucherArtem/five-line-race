@@ -47,7 +47,7 @@ namespace FiveLineRace
 
             if (!crashed && gm.State == Game2State.Playing)
             {
-                int swipe = Input2D.SwipeX;
+                int swipe = Input2D.ConsumeLaneStep();
                 if (swipe < 0 && Lane > 0) Lane--;
                 else if (swipe > 0 && Lane < G2.LaneCount - 1) Lane++;
             }

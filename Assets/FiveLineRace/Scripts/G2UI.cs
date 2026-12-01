@@ -42,6 +42,11 @@ namespace FiveLineRace
         Coroutine speedPopRoutine;
         int highlightPlace;
         UiButton soundButton;
+        UiButton controlButton;
+        Text controlHint;
+        Text menuSubText;
+        GameObject controlPad;
+        bool padWanted;
         UiButton nickButton;
         Text nickHint;
         bool nickEditing;
@@ -114,6 +119,9 @@ namespace FiveLineRace
             // ---------- Жизни: покрышки на трассе ----------
             BuildLives(root);
 
+            // ---------- Экранные кнопки управления (режим «КНОПКИ») ----------
+            BuildControlPad(root);
+
             // ---------- Меню ----------
             menuPanel = MakePanel(root, "Menu", new Color(0.012f, 0.02f, 0.06f, 0.62f)).gameObject;
             Transform menu = menuPanel.transform;
@@ -129,7 +137,7 @@ namespace FiveLineRace
             MakeImage(menu, "Bar", new Color(0.13f, 0.94f, 1f, 0.9f), center, center,
                 new Vector2(0f, 52f), new Vector2(460f, 4f));
 
-            MakeText(menu, "Sub", "ПЯТЬ ПОЛОС · СВАЙП ВЛЕВО / ВПРАВО", 40, SubText, center, center,
+            menuSubText = MakeText(menu, "Sub", G2Controls.MenuHint(G2Controls.Mode), 40, SubText, center, center,
                 new Vector2(0f, 0f), new Vector2(1000f, 70f));
 
             MakeText(menu, "Bonuses", "КРАСНЫЙ ЛЮК +5%  ·  ЗЕЛЁНЫЙ -5%", 30, FaintText, center, center,
@@ -333,17 +341,26 @@ namespace FiveLineRace
                 new Vector2(0f, 790f), new Vector2(1000f, 160f));
             AddShadow(title, new Color(0f, 0.5f, 0.7f, 0.7f), new Vector2(0f, -6f));
 
-            MakeText(panel, "Sub", "ЗВУК", 30, SubText, center, center,
-                new Vector2(0f, 692f), new Vector2(900f, 50f));
+            MakeText(panel, "Sub", "УПРАВЛЕНИЕ", 30, SubText, center, center,
+                new Vector2(0f, 640f), new Vector2(900f, 50f));
+
+            controlButton = MakeButton(panel, "ControlButton", ControlLabel(),
+                new Vector2(0f, 510f), new Vector2(620f, 116f), ToggleControl, 36);
+
+            controlHint = MakeText(panel, "ControlHint", ControlHintText(), 26, FaintText, center, center,
+                new Vector2(0f, 405f), new Vector2(1000f, 44f));
+
+            MakeText(panel, "Sub2", "ЗВУК", 30, SubText, center, center,
+                new Vector2(0f, 300f), new Vector2(900f, 50f));
 
             soundButton = MakeButton(panel, "SoundButton", SoundLabel(G2Audio.Enabled),
-                new Vector2(0f, 520f), new Vector2(620f, 116f), ToggleSound, 40);
+                new Vector2(0f, 175f), new Vector2(620f, 116f), ToggleSound, 40);
 
             MakeText(panel, "SoundHint", "ЭФФЕКТЫ И ГУЛ МОТОРА", 28, FaintText, center, center,
-                new Vector2(0f, 400f), new Vector2(1000f, 50f));
+                new Vector2(0f, 70f), new Vector2(1000f, 50f));
 
             MakeText(panel, "Hint", "НАСТРОЙКИ СОХРАНЯЮТСЯ АВТОМАТИЧЕСКИ", 26, FaintText, center, center,
-                new Vector2(0f, -280f), new Vector2(1000f, 50f));
+                new Vector2(0f, -420f), new Vector2(1000f, 50f));
 
             MakeButton(panel, "Back", "НАЗАД", new Vector2(0f, -540f), new Vector2(420f, 110f), CloseOverlays);
 
@@ -580,6 +597,58 @@ namespace FiveLineRace
             RefreshSoundLabel();
         }
 
+        void ToggleControl()
+        {
+            int next = (int)G2Controls.Mode + 1;
+            if (next > 2) next = 0;
+
+            G2Controls.Mode = (G2Controls.ControlMode)next;
+            RefreshControlMode();
+        }
+
+        void RefreshControlMode()
+        {
+            if (controlButton != null && controlButton.label != null)
+            {
+                controlButton.label.text = ControlLabel();
+            }
+
+            if (controlHint != null) controlHint.text = ControlHintText();
+            if (menuSubText != null) menuSubText.text = G2Controls.MenuHint(G2Controls.Mode);
+
+            ApplyControlPad();
+        }
+
+        static string ControlLabel()
+        {
+            return "УПРАВЛЕНИЕ: " + G2Controls.Name(G2Controls.Mode);
+        }
+
+        static string ControlHintText()
+        {
+            switch (G2Controls.Mode)
+            {
+                case G2Controls.ControlMode.Tilt: return "НАКЛОН ТЕЛЕФОНА ВЛЕВО / ВПРАВО";
+                case G2Controls.ControlMode.Buttons: return "ДВЕ ПОЛУПРОЗРАЧНЫЕ КНОПКИ ВНИЗУ";
+                default: return "СВАЙП ВЛЕВО / ВПРАВО";
+            }
+        }
+
+        /// <summary>Показать экранные кнопки на время заезда (только режим «КНОПКИ»).</summary>
+        public void ShowControlPad(bool show)
+        {
+            padWanted = show;
+            ApplyControlPad();
+        }
+
+        void ApplyControlPad()
+        {
+            if (controlPad == null) return;
+
+            controlPad.SetActive(padWanted &&
+                G2Controls.Mode == G2Controls.ControlMode.Buttons);
+        }
+
         void RefreshSoundLabel()
         {
             if (soundButton != null && soundButton.label != null)
@@ -774,6 +843,57 @@ namespace FiveLineRace
 
             SetLives(G2.StartLives);
             ShowLives(false);
+        }
+
+        // ---------- Экранные кнопки управления ----------
+
+        /// <summary>
+        /// Две полупрозрачные кнопки внизу для режима «КНОПКИ»: тап по стрелке
+        /// переводит машину на соседнюю полосу.
+        /// </summary>
+        void BuildControlPad(RectTransform root)
+        {
+            var pad = MakeRect(root, "ControlPad");
+            Stretch(pad);
+            controlPad = pad.gameObject;
+
+            MakePadButton(pad, "Left", "←", new Vector2(0f, 0f), new Vector2(0f, 0f),
+                new Vector2(40f, 90f), () => Input2D.PressLaneButton(-1));
+            MakePadButton(pad, "Right", "→", new Vector2(1f, 0f), new Vector2(1f, 0f),
+                new Vector2(-40f, 90f), () => Input2D.PressLaneButton(1));
+
+            controlPad.SetActive(false);
+        }
+
+        void MakePadButton(Transform parent, string name, string glyph, Vector2 anchor,
+            Vector2 pivot, Vector2 pos, System.Action action)
+        {
+            RectTransform rt = MakeRect(parent, name);
+            rt.anchorMin = anchor;
+            rt.anchorMax = anchor;
+            rt.pivot = pivot;
+            rt.anchoredPosition = pos;
+            rt.sizeDelta = new Vector2(300f, 300f);
+
+            var bg = rt.gameObject.AddComponent<Image>();
+            bg.color = new Color(0.06f, 0.14f, 0.24f, 0.26f);
+            bg.raycastTarget = false;
+
+            Color border = new Color(0.17f, 0.75f, 1f, 0.32f);
+            MakeImage(rt, "EdgeTop", border, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -2f), new Vector2(300f, 3f));
+            MakeImage(rt, "EdgeBottom", border, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, 2f), new Vector2(300f, 3f));
+            MakeImage(rt, "EdgeLeft", border, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
+                new Vector2(2f, 0f), new Vector2(3f, 300f));
+            MakeImage(rt, "EdgeRight", border, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
+                new Vector2(-2f, 0f), new Vector2(3f, 300f));
+
+            MakeText(rt, "Glyph", glyph, 140, new Color(1f, 1f, 1f, 0.55f),
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero,
+                new Vector2(300f, 300f));
+
+            AddHitArea(rt, action);
         }
 
         /// <summary>Круглая покрышка сверху: резиновый протектор, диск и ступица.</summary>
