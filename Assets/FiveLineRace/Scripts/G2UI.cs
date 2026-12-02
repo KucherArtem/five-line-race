@@ -31,6 +31,7 @@ namespace FiveLineRace
         Image[] carFrames;
         CanvasGroup[] carPreviews;
         GameObject[] carLocks;
+        Image[] carCaptions;
         GameObject menuPanel;
         GameObject crashPanel;
         GameObject recordsPanel;
@@ -277,6 +278,7 @@ namespace FiveLineRace
             carFrames = new Image[count];
             carPreviews = new CanvasGroup[count];
             carLocks = new GameObject[count];
+            carCaptions = new Image[count];
 
             for (int i = 0; i < count; i++)
             {
@@ -311,6 +313,10 @@ namespace FiveLineRace
 
                 carLocks[i] = BuildLockIcon(card);
 
+                // Тёмная плашка под подписями: большой замок не мешает читать текст.
+                carCaptions[i] = MakeImage(card, "Caption", new Color(0.02f, 0.03f, 0.06f, 0.9f),
+                    center, center, new Vector2(0f, -110f), new Vector2(394f, 86f));
+
                 carNames[i] = MakeText(card, "Name", skin.Name, 28, Color.white, center, center,
                     new Vector2(0f, -100f), new Vector2(380f, 40f));
                 carStatus[i] = MakeText(card, "Status", "", 22, FaintText, center, center,
@@ -344,8 +350,10 @@ namespace FiveLineRace
             root.anchorMin = center;
             root.anchorMax = center;
             root.pivot = center;
-            root.anchoredPosition = new Vector2(0f, 45f);
+            root.anchoredPosition = new Vector2(0f, 40f);
             root.sizeDelta = new Vector2(150f, 150f);
+            // Замок занимает почти всю карточку; подписи рисуются поверх.
+            root.localScale = new Vector3(2.6f, 2.6f, 1f);
 
             Color metal = new Color(1f, 1f, 1f, 0.82f);
             Color body = new Color(1f, 1f, 1f, 0.64f);
@@ -803,6 +811,7 @@ namespace FiveLineRace
 
                 carPreviews[i].alpha = unlocked ? 1f : 0.32f;
                 if (carLocks[i] != null) carLocks[i].SetActive(!unlocked);
+                if (carCaptions[i] != null) carCaptions[i].gameObject.SetActive(!unlocked);
                 carNames[i].color = unlocked ? Color.white : FaintText;
                 carFrames[i].color = active
                     ? G2.Cyan
@@ -910,17 +919,18 @@ namespace FiveLineRace
             controlPad = pad.gameObject;
 
             Sprite buttonSprite = CreatePadSprite();
+            Sprite arrowSprite = CreateArrowSprite();
 
-            MakePadButton(pad, "Left", "←", new Vector2(0f, 0f), new Vector2(0f, 0f),
-                new Vector2(64f, 84f), buttonSprite, () => Input2D.PressLaneButton(-1));
-            MakePadButton(pad, "Right", "→", new Vector2(1f, 0f), new Vector2(1f, 0f),
-                new Vector2(-64f, 84f), buttonSprite, () => Input2D.PressLaneButton(1));
+            MakePadButton(pad, "Left", false, new Vector2(0f, 0f), new Vector2(0f, 0f),
+                new Vector2(64f, 84f), buttonSprite, arrowSprite, () => Input2D.PressLaneButton(-1));
+            MakePadButton(pad, "Right", true, new Vector2(1f, 0f), new Vector2(1f, 0f),
+                new Vector2(-64f, 84f), buttonSprite, arrowSprite, () => Input2D.PressLaneButton(1));
 
             controlPad.SetActive(false);
         }
 
-        void MakePadButton(Transform parent, string name, string glyph, Vector2 anchor,
-            Vector2 pivot, Vector2 pos, Sprite sprite, System.Action action)
+        void MakePadButton(Transform parent, string name, bool right, Vector2 anchor,
+            Vector2 pivot, Vector2 pos, Sprite sprite, Sprite arrowSprite, System.Action action)
         {
             RectTransform rt = MakeRect(parent, name);
             rt.anchorMin = anchor;
@@ -936,10 +946,14 @@ namespace FiveLineRace
             bg.color = Color.white;
             bg.raycastTarget = false;
 
-            var text = MakeText(rt, "Glyph", glyph, 124, new Color(1f, 1f, 1f, 0.96f),
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -2f),
-                new Vector2(250f, 250f));
-            AddShadow(text, new Color(0f, 0.45f, 0.65f, 0.85f), new Vector2(0f, -5f));
+            // Стрелка нарисована кодом: полупрозрачный объёмный силуэт
+            // со светлой верхней гранью и тёмным нижним ребром.
+            var arrow = MakeImage(rt, "Arrow", Color.white, new Vector2(0.5f, 0.5f),
+                new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(190f, 190f));
+            arrow.sprite = arrowSprite;
+            arrow.type = Image.Type.Simple;
+            arrow.preserveAspect = true;
+            if (!right) arrow.rectTransform.localScale = new Vector3(-1f, 1f, 1f);
 
             var pulse = rt.gameObject.AddComponent<PadButtonPulse>();
             pulse.Bind(rt);
@@ -1028,6 +1042,98 @@ namespace FiveLineRace
             tex.Apply();
 
             return Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        /// <summary>
+        /// Объёмная полупрозрачная стрелка для кнопок руля: заливка с
+        /// градиентом, светлая верхняя грань, тёмное нижнее ребро и
+        /// смещённая тень позади, которая даёт толщину.
+        /// </summary>
+        static Sprite CreateArrowSprite()
+        {
+            const int size = 128;
+            const int samples = 3;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Bilinear;
+            tex.wrapMode = TextureWrapMode.Clamp;
+            var px = new Color[size * size];
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    // Накопление с учётом альфы даёт гладкие края.
+                    float sr = 0f, sg = 0f, sb = 0f, sa = 0f;
+
+                    for (int sy = 0; sy < samples; sy++)
+                    {
+                        for (int sx = 0; sx < samples; sx++)
+                        {
+                            float u = (x + (sx + 0.5f) / samples) / size * 2f - 1f;
+                            float v = (y + (sy + 0.5f) / samples) / size * 2f - 1f;
+                            Color s = SampleArrow(u, v);
+                            sr += s.r * s.a;
+                            sg += s.g * s.a;
+                            sb += s.b * s.a;
+                            sa += s.a;
+                        }
+                    }
+
+                    if (sa <= 0.0001f)
+                    {
+                        px[y * size + x] = new Color(0f, 0f, 0f, 0f);
+                    }
+                    else
+                    {
+                        float a = sa / (samples * samples);
+                        px[y * size + x] = new Color(sr / sa, sg / sa, sb / sa, a);
+                    }
+                }
+            }
+
+            tex.SetPixels(px);
+            tex.Apply();
+
+            return Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        /// <summary>Пиксель стрелки: заливка, грани и тень позади.</summary>
+        static Color SampleArrow(float u, float v)
+        {
+            if (!ArrowContains(u, v))
+            {
+                // Смещённая тень читается как толщина силуэта.
+                if (!ArrowContains(u - 0.04f, v + 0.04f)) return new Color(0f, 0f, 0f, 0f);
+                return new Color(0.01f, 0.04f, 0.07f, 0.5f);
+            }
+
+            float t = Mathf.InverseLerp(-0.46f, 0.46f, v);
+            Color low = new Color(0.05f, 0.30f, 0.47f);
+            Color mid = new Color(0.38f, 0.80f, 0.96f);
+            Color high = new Color(0.90f, 0.99f, 1f);
+            Color c = t < 0.5f
+                ? Color.Lerp(low, mid, t * 2f)
+                : Color.Lerp(mid, high, (t - 0.5f) * 2f);
+
+            if (!ArrowContains(u, v + 0.045f)) c = Color.Lerp(c, Color.white, 0.8f);
+            if (!ArrowContains(u, v - 0.045f)) c = Color.Lerp(c, new Color(0.02f, 0.12f, 0.20f), 0.7f);
+
+            c.a = 0.82f;
+            return c;
+        }
+
+        /// <summary>Силуэт стрелки вправо: древко и треугольный наконечник.</summary>
+        static bool ArrowContains(float u, float v)
+        {
+            if (u >= -0.62f && u <= 0.12f && Mathf.Abs(v) <= 0.21f) return true;
+
+            if (u > 0.12f && u <= 0.64f)
+            {
+                float t = (u - 0.12f) / 0.52f;
+                return Mathf.Abs(v) <= Mathf.Lerp(0.47f, 0f, t);
+            }
+
+            return false;
         }
 
         /// <summary>
