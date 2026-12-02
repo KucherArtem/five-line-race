@@ -29,7 +29,10 @@ namespace FiveLineRace
         static int pendingStep;
 
         /// <summary>Наклон уже сработал и ждёт возврата телефона в нейтраль.</summary>
-        static bool tiltArmed = true;
+        static bool tiltArmed;
+
+        static float tiltFiltered;
+        static bool tiltFilterReady;
 
         /// <summary>Экранная кнопка «влево / вправо»: один тап — одна полоса.</summary>
         public static void PressLaneButton(int direction)
@@ -41,7 +44,9 @@ namespace FiveLineRace
         public static void ResetTilt()
         {
             pendingStep = 0;
-            tiltArmed = true;
+            tiltArmed = false;
+            tiltFilterReady = false;
+            tiltFiltered = 0f;
         }
 
         /// <summary>
@@ -50,8 +55,17 @@ namespace FiveLineRace
         /// </summary>
         public static int ConsumeLaneStep()
         {
-            if (KeyDown(KeyCode.LeftArrow) || KeyDown(KeyCode.A)) return -1;
-            if (KeyDown(KeyCode.RightArrow) || KeyDown(KeyCode.D)) return 1;
+            if (KeyDown(KeyCode.LeftArrow) || KeyDown(KeyCode.A))
+            {
+                pendingStep = 0;
+                return -1;
+            }
+
+            if (KeyDown(KeyCode.RightArrow) || KeyDown(KeyCode.D))
+            {
+                pendingStep = 0;
+                return 1;
+            }
 
             if (G2Controls.Mode == G2Controls.ControlMode.Buttons ||
                 G2Controls.Mode == G2Controls.ControlMode.Tilt)
@@ -246,39 +260,96 @@ namespace FiveLineRace
         /// </summary>
         static void ReadTilt()
         {
-            const float threshold = 0.18f;
-            const float release = 0.08f;
+            EnsureTiltSensor();
 
-            float x;
+            const float threshold = 0.13f;
+            const float release = 0.055f;
+
+            Vector3 raw = Vector3.zero;
             bool available = false;
 
 #if ENABLE_INPUT_SYSTEM
+            // Гравитация стабильнее акселерометра: на ходу он ловит тряску
+            // машины и руки. Если датчика гравитации нет — берём акселерометр.
+            var gravity = GravitySensor.current;
             var accelerometer = Accelerometer.current;
-            if (accelerometer != null)
+
+            if (gravity != null && gravity.enabled)
             {
-                x = accelerometer.acceleration.ReadValue().x;
+                raw = gravity.gravity.ReadValue();
+                available = raw.sqrMagnitude > 0.01f;
+            }
+
+            if (!available && accelerometer != null && accelerometer.enabled)
+            {
+                raw = accelerometer.acceleration.ReadValue();
                 available = true;
             }
-            else
-            {
-                x = 0f;
-            }
 #else
-            x = Input.acceleration.x;
+            raw = Input.acceleration;
             available = true;
+#endif
+
+            // В портрете руль — ось X, в горизонтальной ориентации — Y.
+            float x = Screen.width > Screen.height ? raw.y : raw.x;
+
+#if UNITY_STANDALONE || UNITY_EDITOR
+            // На ПК датчика может не быть или он может быть от геймпада.
+            // Если показания нулевые, руль эмулируется положением мыши:
+            // левая или правая четверть экрана.
+            if (!available || Mathf.Abs(x) < 0.001f)
+            {
+                float mx = (Position.x / Mathf.Max(1f, Screen.width)) * 2f - 1f;
+                float emu = Mathf.Abs(mx) > 0.5f ? (mx > 0f ? 0.2f : -0.2f) : 0f;
+                if (!available || Mathf.Abs(emu) > Mathf.Abs(x)) x = emu;
+                available = true;
+            }
 #endif
 
             if (!available) return;
 
-            if (tiltArmed && Mathf.Abs(x) > threshold)
+            // Сглаживание убирает дрожание руки и шум датчика.
+            if (!tiltFilterReady)
             {
-                pendingStep = x > 0f ? 1 : -1;
+                tiltFiltered = x;
+                tiltFilterReady = true;
+            }
+            else
+            {
+                float k = 1f - Mathf.Exp(-16f * Time.unscaledDeltaTime);
+                tiltFiltered = Mathf.Lerp(tiltFiltered, x, k);
+            }
+
+            if (tiltArmed && Mathf.Abs(tiltFiltered) > threshold)
+            {
+                pendingStep = tiltFiltered > 0f ? 1 : -1;
                 tiltArmed = false;
             }
-            else if (!tiltArmed && Mathf.Abs(x) < release)
+            else if (!tiltArmed && Mathf.Abs(tiltFiltered) < release)
             {
                 tiltArmed = true;
             }
+        }
+
+        /// <summary>
+        /// В Input System датчики по умолчанию выключены. Без явного
+        /// EnableDevice они читаются как нули — из-за этого наклон не работал.
+        /// </summary>
+        static void EnsureTiltSensor()
+        {
+#if ENABLE_INPUT_SYSTEM
+            var gravity = GravitySensor.current;
+            if (gravity != null && !gravity.enabled)
+            {
+                InputSystem.EnableDevice(gravity);
+            }
+
+            var accelerometer = Accelerometer.current;
+            if (accelerometer != null && !accelerometer.enabled)
+            {
+                InputSystem.EnableDevice(accelerometer);
+            }
+#endif
         }
     }
 }

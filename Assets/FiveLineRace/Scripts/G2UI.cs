@@ -345,25 +345,25 @@ namespace FiveLineRace
             root.anchorMax = center;
             root.pivot = center;
             root.anchoredPosition = new Vector2(0f, 45f);
-            root.sizeDelta = new Vector2(110f, 110f);
+            root.sizeDelta = new Vector2(150f, 150f);
 
-            Color metal = new Color(1f, 1f, 1f, 0.72f);
-            Color body = new Color(1f, 1f, 1f, 0.55f);
-            Color outline = new Color(0.02f, 0.03f, 0.06f, 0.55f);
+            Color metal = new Color(1f, 1f, 1f, 0.82f);
+            Color body = new Color(1f, 1f, 1f, 0.64f);
+            Color outline = new Color(0.02f, 0.03f, 0.06f, 0.62f);
 
             // Дужка: верхняя перекладина и две ножки.
             MakeLockPart(root, "ShackleTop", metal, outline,
-                new Vector2(0f, 28f), new Vector2(52f, 10f));
+                new Vector2(0f, 40f), new Vector2(74f, 14f));
             MakeLockPart(root, "ShackleLeft", metal, outline,
-                new Vector2(-26f, 9f), new Vector2(10f, 36f));
+                new Vector2(-37f, 13f), new Vector2(14f, 50f));
             MakeLockPart(root, "ShackleRight", metal, outline,
-                new Vector2(26f, 9f), new Vector2(10f, 36f));
+                new Vector2(37f, 13f), new Vector2(14f, 50f));
 
             // Корпус и замочная скважина.
             MakeLockPart(root, "Body", body, outline,
-                new Vector2(0f, -21f), new Vector2(74f, 58f));
-            MakeImage(root, "Keyhole", new Color(0.02f, 0.03f, 0.06f, 0.7f), center, center,
-                new Vector2(0f, -21f), new Vector2(9f, 24f));
+                new Vector2(0f, -28f), new Vector2(104f, 80f));
+            MakeImage(root, "Keyhole", new Color(0.02f, 0.03f, 0.06f, 0.78f), center, center,
+                new Vector2(0f, -28f), new Vector2(13f, 34f));
 
             return root.gameObject;
         }
@@ -679,7 +679,7 @@ namespace FiveLineRace
             switch (G2Controls.Mode)
             {
                 case G2Controls.ControlMode.Tilt: return "НАКЛОН ТЕЛЕФОНА ВЛЕВО / ВПРАВО";
-                case G2Controls.ControlMode.Buttons: return "ДВЕ ПОЛУПРОЗРАЧНЫЕ КНОПКИ ВНИЗУ";
+                case G2Controls.ControlMode.Buttons: return "ДВЕ КРУГЛЫЕ КНОПКИ «←» И «→» ВНИЗУ";
                 default: return "СВАЙП ВЛЕВО / ВПРАВО";
             }
         }
@@ -872,9 +872,9 @@ namespace FiveLineRace
             Sprite heartSprite = CreateHeartSprite();
             Vector2 center = new Vector2(0.5f, 0.5f);
 
-            // Лёгкая подложка: дорога за иконками не мешает читать жизни.
+            // Подложка под всей колонкой: 3 ярких и 2 потускневших сердца.
             MakeImage(holder, "Plate", new Color(0.02f, 0.03f, 0.07f, 0.5f), Vector2.one,
-                Vector2.one, new Vector2(-24f, -158f), new Vector2(76f, 368f));
+                Vector2.one, new Vector2(-24f, -340f), new Vector2(82f, 398f));
 
             for (int i = 0; i < G2.MaxLives; i++)
             {
@@ -899,8 +899,9 @@ namespace FiveLineRace
         // ---------- Экранные кнопки управления ----------
 
         /// <summary>
-        /// Две полупрозрачные кнопки внизу для режима «КНОПКИ»: тап по стрелке
-        /// переводит машину на соседнюю полосу.
+        /// Две круглые кнопки руля внизу для режима «КНОПКИ»: тап по стрелке
+        /// переводит машину на соседнюю полосу. Кнопки нарисованы кодом —
+        /// тёмный диск, неоновое кольцо и мягкое свечение.
         /// </summary>
         void BuildControlPad(RectTransform root)
         {
@@ -908,55 +909,140 @@ namespace FiveLineRace
             Stretch(pad);
             controlPad = pad.gameObject;
 
+            Sprite buttonSprite = CreatePadSprite();
+
             MakePadButton(pad, "Left", "←", new Vector2(0f, 0f), new Vector2(0f, 0f),
-                new Vector2(40f, 90f), () => Input2D.PressLaneButton(-1));
+                new Vector2(64f, 84f), buttonSprite, () => Input2D.PressLaneButton(-1));
             MakePadButton(pad, "Right", "→", new Vector2(1f, 0f), new Vector2(1f, 0f),
-                new Vector2(-40f, 90f), () => Input2D.PressLaneButton(1));
+                new Vector2(-64f, 84f), buttonSprite, () => Input2D.PressLaneButton(1));
 
             controlPad.SetActive(false);
         }
 
         void MakePadButton(Transform parent, string name, string glyph, Vector2 anchor,
-            Vector2 pivot, Vector2 pos, System.Action action)
+            Vector2 pivot, Vector2 pos, Sprite sprite, System.Action action)
         {
             RectTransform rt = MakeRect(parent, name);
             rt.anchorMin = anchor;
             rt.anchorMax = anchor;
             rt.pivot = pivot;
             rt.anchoredPosition = pos;
-            rt.sizeDelta = new Vector2(300f, 300f);
+            rt.sizeDelta = new Vector2(250f, 250f);
 
             var bg = rt.gameObject.AddComponent<Image>();
-            bg.color = new Color(0.06f, 0.14f, 0.24f, 0.26f);
+            bg.sprite = sprite;
+            bg.type = Image.Type.Simple;
+            bg.preserveAspect = true;
+            bg.color = Color.white;
             bg.raycastTarget = false;
 
-            Color border = new Color(0.17f, 0.75f, 1f, 0.32f);
-            MakeImage(rt, "EdgeTop", border, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -2f), new Vector2(300f, 3f));
-            MakeImage(rt, "EdgeBottom", border, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0f, 2f), new Vector2(300f, 3f));
-            MakeImage(rt, "EdgeLeft", border, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
-                new Vector2(2f, 0f), new Vector2(3f, 300f));
-            MakeImage(rt, "EdgeRight", border, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
-                new Vector2(-2f, 0f), new Vector2(3f, 300f));
+            var text = MakeText(rt, "Glyph", glyph, 124, new Color(1f, 1f, 1f, 0.96f),
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -2f),
+                new Vector2(250f, 250f));
+            AddShadow(text, new Color(0f, 0.45f, 0.65f, 0.85f), new Vector2(0f, -5f));
 
-            MakeText(rt, "Glyph", glyph, 140, new Color(1f, 1f, 1f, 0.55f),
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero,
-                new Vector2(300f, 300f));
+            var pulse = rt.gameObject.AddComponent<PadButtonPulse>();
+            pulse.Bind(rt);
 
-            AddHitArea(rt, action);
+            AddHitArea(rt, () =>
+            {
+                action();
+                pulse.Pulse();
+            });
         }
 
-        /// <summary>Красное сердечко для жизней: мягкие блики и сглаженные края.</summary>
-        static Sprite CreateHeartSprite()
+        /// <summary>Круглая кнопка руля: тёмный диск, кольцо и свечение.</summary>
+        static Sprite CreatePadSprite()
         {
-            const int size = 96;
+            const int size = 192;
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
             tex.filterMode = FilterMode.Bilinear;
             tex.wrapMode = TextureWrapMode.Clamp;
 
-            Color top = new Color(1f, 0.22f, 0.28f);
-            Color bottom = new Color(0.62f, 0.03f, 0.10f);
+            Color cyan = new Color(0.20f, 0.82f, 1f);
+            Color fillCenter = new Color(0.10f, 0.21f, 0.38f);
+            Color fillEdge = new Color(0.03f, 0.06f, 0.14f);
+            var px = new Color[size * size];
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float u = (x + 0.5f) / size * 2f - 1f;
+                    float v = (y + 0.5f) / size * 2f - 1f;
+                    float r = Mathf.Sqrt(u * u + v * v);
+
+                    Color c = new Color(0f, 0f, 0f, 0f);
+
+                    // Мягкое внешнее свечение.
+                    if (r > 0.86f && r < 1.04f)
+                    {
+                        float glow = 1f - Mathf.InverseLerp(0.90f, 1.04f, r);
+                        c = cyan;
+                        c.a = glow * 0.28f;
+                    }
+
+                    // Основной диск с лёгким градиентом.
+                    if (r < 0.94f)
+                    {
+                        float edge = Mathf.Clamp01((0.94f - r) / 0.05f);
+                        Color fill = Color.Lerp(fillCenter, fillEdge, Mathf.Clamp01(r / 0.94f));
+                        fill.a = 0.66f * edge;
+
+                        if (fill.a >= c.a) c = fill;
+                    }
+
+                    // Неоновое кольцо.
+                    if (r > 0.82f && r < 0.92f)
+                    {
+                        float ring = Mathf.Clamp01(1f - Mathf.Abs(r - 0.87f) / 0.045f);
+                        Color rc = Color.Lerp(c, cyan, ring);
+                        rc.a = Mathf.Max(c.a, ring * 0.9f);
+                        c = rc;
+                    }
+
+                    // Тонкое внутреннее кольцо.
+                    if (r > 0.56f && r < 0.60f)
+                    {
+                        float ring = Mathf.Clamp01(1f - Mathf.Abs(r - 0.58f) / 0.02f);
+                        Color rc = Color.Lerp(c, Color.white, ring * 0.22f);
+                        rc.a = Mathf.Max(c.a, ring * 0.12f);
+                        c = rc;
+                    }
+
+                    // Верхний блик.
+                    if (r > 0.66f && r < 0.78f && v > 0.15f)
+                    {
+                        float arc = Mathf.Clamp01(1f - Mathf.Abs(r - 0.72f) / 0.04f);
+                        arc *= Mathf.Clamp01((v - 0.15f) / 0.35f);
+                        Color rc = Color.Lerp(c, Color.white, arc * 0.18f);
+                        rc.a = Mathf.Max(c.a, arc * 0.14f);
+                        c = rc;
+                    }
+
+                    px[y * size + x] = c;
+                }
+            }
+
+            tex.SetPixels(px);
+            tex.Apply();
+
+            return Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        /// <summary>
+        /// Красное сердечко для жизней. Две круглые доли и нижняя половина
+        /// эллипса дают мягкий округлый низ без острого кончика.
+        /// </summary>
+        static Sprite CreateHeartSprite()
+        {
+            const int size = 128;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Bilinear;
+            tex.wrapMode = TextureWrapMode.Clamp;
+
+            Color top = new Color(1f, 0.24f, 0.30f);
+            Color bottom = new Color(0.60f, 0.03f, 0.10f);
             var px = new Color[size * size];
 
             for (int y = 0; y < size; y++)
@@ -974,24 +1060,41 @@ namespace FiveLineRace
                             float u = (x + (sx + 0.5f) / 3f) / size * 2f - 1f;
                             float v = (y + (sy + 0.5f) / 3f) / size * 2f - 1f;
 
-                            float hx = u * 1.08f;
-                            float hy = v * 1.08f;
+                            // Фигура занимает почти всё поле спрайта.
+                            float hu = u * 0.88f;
+                            float hv = v * 0.92f - 0.10f;
 
-                            // Классическая формула сердца: (x² + y² − 1)³ − x²y³ ≤ 0.
-                            float a = hx * hx + hy * hy - 1f;
-                            float inside = a * a * a - hx * hx * hy * hy * hy;
-                            if (inside > 0f) continue;
+                            // Две круглые доли сверху.
+                            float lx = hu + 0.36f;
+                            float ly = hv - 0.30f;
+                            float rx = hu - 0.36f;
+                            float ry = hv - 0.30f;
+                            const float lobe = 0.45f;
+
+                            bool inside =
+                                lx * lx + ly * ly <= lobe * lobe ||
+                                rx * rx + ry * ry <= lobe * lobe;
+
+                            // Нижняя половина эллипса: полный корпус и мягкий низ.
+                            if (!inside && hv <= 0.30f)
+                            {
+                                float ex = hu / 0.72f;
+                                float ey = (hv - 0.30f) / 1.25f;
+                                inside = ex * ex + ey * ey <= 1f;
+                            }
+
+                            if (!inside) continue;
 
                             hits++;
-                            Color c = Color.Lerp(bottom, top, Mathf.InverseLerp(-1.1f, 0.95f, hy));
+                            Color c = Color.Lerp(bottom, top, Mathf.InverseLerp(-0.95f, 0.75f, hv));
 
                             // Мягкий блик на левой верхней доле.
-                            float ddx = (hx + 0.36f) / 0.26f;
-                            float ddy = (hy - 0.32f) / 0.18f;
+                            float ddx = (hu + 0.34f) / 0.24f;
+                            float ddy = (hv - 0.36f) / 0.17f;
                             float glow = Mathf.Clamp01(1f - ddx * ddx - ddy * ddy);
                             if (glow > 0f)
                             {
-                                c = Color.Lerp(c, new Color(1f, 0.72f, 0.75f), glow * 0.5f);
+                                c = Color.Lerp(c, new Color(1f, 0.74f, 0.77f), glow * 0.5f);
                             }
 
                             sum += c;
@@ -1341,6 +1444,42 @@ namespace FiveLineRace
             rt.anchorMax = max;
             rt.offsetMin = Vector2.zero;
             rt.offsetMax = Vector2.zero;
+        }
+    }
+
+    /// <summary>Лёгкое нажатие кнопки руля: сжатие и плавный возврат.</summary>
+    public class PadButtonPulse : MonoBehaviour
+    {
+        RectTransform rect;
+        Coroutine routine;
+
+        public void Bind(RectTransform target)
+        {
+            rect = target;
+        }
+
+        public void Pulse()
+        {
+            if (rect == null) return;
+            if (routine != null) StopCoroutine(routine);
+            routine = StartCoroutine(Play());
+        }
+
+        IEnumerator Play()
+        {
+            const float duration = 0.14f;
+            float t = 0f;
+
+            while (t < duration)
+            {
+                t += Time.unscaledDeltaTime;
+                float k = Mathf.Clamp01(t / duration);
+                rect.localScale = Vector3.one * Mathf.Lerp(0.90f, 1f, k);
+                yield return null;
+            }
+
+            rect.localScale = Vector3.one;
+            routine = null;
         }
     }
 }
