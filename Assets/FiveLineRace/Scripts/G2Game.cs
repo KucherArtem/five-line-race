@@ -142,6 +142,9 @@ namespace FiveLineRace
         {
             Input2D.EnsureTick();
 
+            // Музыка звучит только в меню и гараже; в заезде её сменяет мотор.
+            G2Audio.SetMenuMusic(State == Game2State.Menu);
+
             // Кнопки меню проверяем вручную: EventSystem в проекте не нужен,
             // весь ввод уже идёт через Input2D.
             bool pointerOnButton = ui != null && ui.HandlePointer();

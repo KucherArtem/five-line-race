@@ -15,9 +15,9 @@ namespace FiveLineRace
     }
 
     /// <summary>
-    /// Все звуки синтезируются кодом при запуске: внешних аудиофайлов нет,
-    /// поэтому проект остаётся полностью процедурным. Выключение хранится
-    /// в PlayerPrefs (ключ FiveLineRace.Sound).
+    /// Все звуки и меню-музыка синтезируются кодом при запуске: внешних
+    /// аудиофайлов нет, поэтому проект остаётся полностью процедурным.
+    /// Выключение хранится в PlayerPrefs (ключ FiveLineRace.Sound).
     /// </summary>
     public static class G2Audio
     {
@@ -26,6 +26,7 @@ namespace FiveLineRace
 
         static AudioSource sfx;
         static AudioSource engine;
+        static AudioSource music;
         static bool ready;
 
         static AudioClip click;
@@ -36,6 +37,7 @@ namespace FiveLineRace
         static AudioClip slow;
         static AudioClip life;
         static AudioClip start;
+        static AudioClip menuLoop;
 
         public static bool Enabled
         {
@@ -44,7 +46,7 @@ namespace FiveLineRace
 
         static bool Ready
         {
-            get { return ready && sfx != null && engine != null; }
+            get { return ready && sfx != null && engine != null && music != null; }
         }
 
         /// <summary>Создаёт источники и клипы. Вызывается один раз при старте игры.</summary>
@@ -65,6 +67,12 @@ namespace FiveLineRace
             engine.spatialBlend = 0f;
             engine.volume = 0f;
 
+            music = host.AddComponent<AudioSource>();
+            music.playOnAwake = false;
+            music.loop = true;
+            music.spatialBlend = 0f;
+            music.volume = 0f;
+
             click = BuildClick();
             coin = BuildCoin();
             hit = BuildHit();
@@ -75,6 +83,8 @@ namespace FiveLineRace
             start = BuildStart();
 
             engine.clip = BuildEngine();
+            menuLoop = BuildMenuMusic();
+            music.clip = menuLoop;
 
             if (Object.FindAnyObjectByType<AudioListener>() == null)
             {
@@ -95,6 +105,12 @@ namespace FiveLineRace
             {
                 engine.volume = 0f;
                 engine.Stop();
+            }
+
+            if (!value && music != null)
+            {
+                music.volume = 0f;
+                music.Stop();
             }
 
             return value;
@@ -129,6 +145,30 @@ namespace FiveLineRace
             engine.pitch = 0.78f + 0.72f * k;
             engine.volume = Mathf.MoveTowards(engine.volume, 0.10f + 0.05f * k,
                 0.4f * Time.unscaledDeltaTime);
+        }
+
+        /// <summary>
+        /// Фоновая музыка меню: плавно появляется в меню и гараже, затихает
+        /// перед стартом заезда и на экране аварии.
+        /// </summary>
+        public static void SetMenuMusic(bool on)
+        {
+            if (!Ready) return;
+
+            bool want = on && Enabled;
+
+            if (want)
+            {
+                if (!music.isPlaying) music.Play();
+                music.volume = Mathf.MoveTowards(music.volume, 0.5f,
+                    0.3f * Time.unscaledDeltaTime);
+            }
+            else
+            {
+                music.volume = Mathf.MoveTowards(music.volume, 0f,
+                    0.5f * Time.unscaledDeltaTime);
+                if (music.volume <= 0.001f && music.isPlaying) music.Stop();
+            }
         }
 
         static AudioClip Get(Sfx sound)
@@ -258,6 +298,146 @@ namespace FiveLineRace
                 float env = Mathf.Min(1f, t * 30f) * Mathf.Exp(-2.2f * t);
                 return Saw(2f * Mathf.PI * frequency * t) * env * 0.22f;
             });
+        }
+
+        /// <summary>
+        /// Меню-музыка: синтвейв-луп на 8 тактов (96 BPM, 20 секунд).
+        /// Аккорды Am–F–C–G, бас восьмыми, арпеджио шестнадцатыми,
+        /// мягкая подложка и простые барабаны. Хвосты нот заворачиваются
+        /// в начало клипа, поэтому петля стыкуется без щелчка.
+        /// </summary>
+        static AudioClip BuildMenuMusic()
+        {
+            const float bpm = 96f;
+            const int bars = 8;
+            float beat = 60f / bpm;
+            float bar = beat * 4f;
+            float length = bar * bars;
+            int count = Mathf.RoundToInt(length * SampleRate);
+            var data = new float[count];
+
+            // Am, F, C, G — по такту на аккорд.
+            float[][] chords =
+            {
+                new[] { 110.00f, 130.81f, 164.81f },
+                new[] {  87.31f, 110.00f, 130.81f },
+                new[] { 130.81f, 164.81f, 196.00f },
+                new[] {  98.00f, 123.47f, 146.83f }
+            };
+            float[] roots = { 55.00f, 43.65f, 65.41f, 49.00f };
+            int[] arp = { 0, 1, 2, 1, 0, 2, 1, 2, 0, 1, 2, 1, 2, 1, 0, 1 };
+
+            var rng = new System.Random(19);
+
+            for (int b = 0; b < bars; b++)
+            {
+                float t0 = b * bar;
+                int ci = b % 4;
+                float[] chord = chords[ci];
+                float root = roots[ci];
+
+                // Бас: восьмые с акцентом на сильной доле.
+                for (int k = 0; k < 8; k++)
+                {
+                    float start = t0 + k * beat * 0.5f;
+                    float amp = (k % 4 == 0) ? 0.17f : 0.11f;
+                    float freq = root;
+                    AddNote(data, start, 0.28f, amp, t =>
+                    {
+                        float env = Mathf.Min(1f, t * 320f) * Mathf.Exp(-4.2f * t);
+                        float fade = Mathf.Clamp01((0.27f - t) / 0.02f);
+                        return (Saw(freq * t) * 0.62f + Tone(freq * 0.5f, t) * 0.34f) * env * fade;
+                    });
+                }
+
+                // Арпеджио: шестнадцатые по тонам аккорда, октавой выше.
+                for (int k = 0; k < 16; k++)
+                {
+                    float start = t0 + k * beat * 0.25f;
+                    float freq = chord[arp[k]] * 2f;
+                    float amp = (k % 4 == 0) ? 0.060f : 0.043f;
+                    AddNote(data, start, 0.17f, amp, t =>
+                    {
+                        float env = Mathf.Min(1f, t * 700f) * Mathf.Exp(-12f * t);
+                        float fade = Mathf.Clamp01((0.16f - t) / 0.02f);
+                        return (Saw(freq * t) * 0.5f + Tone(freq * 2f, t) * 0.22f) * env * fade;
+                    });
+                }
+
+                // Тёплая подложка на весь такт.
+                for (int n = 0; n < 3; n++)
+                {
+                    float freq = chord[n] * 2f;
+                    AddNote(data, t0, bar, 0.032f, t =>
+                    {
+                        float attack = Mathf.Clamp01(t / 0.22f);
+                        float release = Mathf.Clamp01((bar - t) / 0.30f);
+                        float drift = 1f + 0.0025f * Mathf.Sin(2f * Mathf.PI * 4.5f * t);
+                        return (Tone(freq * drift, t) * 0.55f + Tone(freq * 2f, t) * 0.16f
+                                + Saw(freq * drift * 1.004f) * 0.10f) * attack * release;
+                    });
+                }
+
+                // Барабаны: бочка 1/3, снейр 2/4, хэты восьмыми.
+                AddNote(data, t0, 0.26f, 0.42f, t =>
+                {
+                    float env = Mathf.Exp(-15f * t);
+                    float phase = 2f * Mathf.PI * (155f * t - 250f * t * t);
+                    return Mathf.Sin(phase) * env;
+                });
+                AddNote(data, t0 + beat * 2f, 0.26f, 0.42f, t =>
+                {
+                    float env = Mathf.Exp(-15f * t);
+                    float phase = 2f * Mathf.PI * (155f * t - 250f * t * t);
+                    return Mathf.Sin(phase) * env;
+                });
+
+                for (int s = 0; s < 2; s++)
+                {
+                    AddNote(data, t0 + beat * (1f + s * 2f), 0.20f, 0.13f, t =>
+                    {
+                        float n = (float)(rng.NextDouble() * 2.0 - 1.0);
+                        return (n * 0.7f + Tone(185f, t) * 0.3f) * Mathf.Exp(-19f * t);
+                    });
+                }
+
+                for (int h = 0; h < 8; h++)
+                {
+                    AddNote(data, t0 + h * beat * 0.5f, 0.06f, 0.030f, t =>
+                    {
+                        float n = (float)(rng.NextDouble() * 2.0 - 1.0);
+                        return n * Mathf.Exp(-70f * t);
+                    });
+                }
+            }
+
+            // Нормализация: поднимаем луп до ровного уровня без клиппинга.
+            float peak = 0f;
+            for (int i = 0; i < count; i++) peak = Mathf.Max(peak, Mathf.Abs(data[i]));
+            if (peak > 0.0001f)
+            {
+                float k = 0.85f / peak;
+                for (int i = 0; i < count; i++) data[i] *= k;
+            }
+
+            var clip = AudioClip.Create("flr_menu", count, 1, SampleRate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        /// <summary>Добавляет ноту в буфер с заворотом хвоста в начало петли.</summary>
+        static void AddNote(float[] data, float startSec, float durSec, float amp, Wave wave)
+        {
+            int start = Mathf.RoundToInt(startSec * SampleRate);
+            int n = Mathf.RoundToInt(durSec * SampleRate);
+            int len = data.Length;
+
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)SampleRate;
+                int idx = (start + i) % len;
+                data[idx] += wave(t) * amp;
+            }
         }
 
         static AudioClip BuildEngine()

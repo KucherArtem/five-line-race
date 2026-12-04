@@ -1126,8 +1126,9 @@ namespace FiveLineRace
         }
 
         /// <summary>
-        /// Красное сердечко для жизней: округлые доли, мягкий низ, глянцевый
-        /// блик и тёмный контур, чтобы читалось на дороге без подложки.
+        /// Сердечко-жвачка в духе Love Is: ярко-розовое, глянцевое, с белой
+        /// карамельной окантовкой и крупным бликом. Белый контур держит форму
+        /// на тёмной дороге и не даёт сердечку сливаться с фоном.
         /// </summary>
         static Sprite CreateHeartSprite()
         {
@@ -1136,9 +1137,10 @@ namespace FiveLineRace
             tex.filterMode = FilterMode.Bilinear;
             tex.wrapMode = TextureWrapMode.Clamp;
 
-            Color low = new Color(0.62f, 0.02f, 0.08f);
-            Color mid = new Color(0.95f, 0.10f, 0.20f);
-            Color high = new Color(1f, 0.38f, 0.46f);
+            Color low = new Color(0.72f, 0.02f, 0.17f);
+            Color mid = new Color(0.99f, 0.14f, 0.38f);
+            Color high = new Color(1f, 0.62f, 0.73f);
+            Color shine = new Color(1f, 0.97f, 0.98f);
             var px = new Color[size * size];
             var cover = new float[size * size];
 
@@ -1157,27 +1159,33 @@ namespace FiveLineRace
                             float u = (x + (sx + 0.5f) / 3f) / size * 2f - 1f;
                             float v = (y + (sy + 0.5f) / 3f) / size * 2f - 1f;
 
-                            float hu = u * 0.86f;
-                            float hv = v * 0.90f - 0.06f;
+                            float hu = u * 0.84f;
+                            float hv = v * 0.88f - 0.06f;
 
                             if (!HeartContains(hu, hv)) continue;
 
                             hits++;
 
-                            float t = Mathf.InverseLerp(-0.80f, 0.72f, hv);
-                            Color c = t < 0.55f
-                                ? Color.Lerp(low, mid, t / 0.55f)
-                                : Color.Lerp(mid, high, (t - 0.55f) / 0.45f);
+                            float t = Mathf.InverseLerp(-0.80f, 0.74f, hv);
+                            Color c = t < 0.5f
+                                ? Color.Lerp(low, mid, t / 0.5f)
+                                : Color.Lerp(mid, high, (t - 0.5f) / 0.5f);
 
-                            // Глянцевый блик на левой верхней доле.
-                            float dx = (hu + 0.30f) / 0.20f;
-                            float dy = (hv - 0.40f) / 0.15f;
+                            // Крупный мягкий блик на левой доле — «карамель».
+                            float dx = (hu + 0.31f) / 0.24f;
+                            float dy = (hv - 0.42f) / 0.19f;
                             float spec = Mathf.Clamp01(1f - dx * dx - dy * dy);
-                            c = Color.Lerp(c, new Color(1f, 0.86f, 0.88f), Mathf.Pow(spec, 1.5f) * 0.8f);
+                            c = Color.Lerp(c, shine, Mathf.Pow(spec, 1.15f) * 0.9f);
 
-                            // Мягкое свечение у верхней кромки.
-                            float rim = Mathf.Clamp01((hv - 0.30f) / 0.35f);
-                            c = Color.Lerp(c, new Color(1f, 0.55f, 0.60f), rim * 0.18f);
+                            // Маленький блик-искра на правой доле.
+                            float sx2 = (hu - 0.16f) / 0.09f;
+                            float sy2 = (hv - 0.46f) / 0.08f;
+                            float spark = Mathf.Clamp01(1f - sx2 * sx2 - sy2 * sy2);
+                            c = Color.Lerp(c, shine, Mathf.Pow(spark, 2f) * 0.55f);
+
+                            // Сочный тёмный низ: объём и «жвачная» плотность.
+                            float depth = Mathf.Clamp01((-hv - 0.05f) / 0.75f);
+                            c = Color.Lerp(c, low, depth * 0.35f);
 
                             sum += c;
                         }
@@ -1199,9 +1207,10 @@ namespace FiveLineRace
                 }
             }
 
-            // Тёмный контур в 1–2 пикселя: сердечки читаются без подложки.
-            var rimColor = new Color(0.26f, 0.01f, 0.05f);
+            // Белая карамельная окантовка: расширяем силуэт на 4 пикселя.
+            var rimColor = new Color(1f, 0.965f, 0.95f);
             var result = new Color[size * size];
+            const float rimRadius = 4f;
 
             for (int y = 0; y < size; y++)
             {
@@ -1209,35 +1218,37 @@ namespace FiveLineRace
                 {
                     int i = y * size + x;
 
-                    if (cover[i] >= 0.45f)
+                    if (cover[i] >= 0.55f)
                     {
                         result[i] = px[i];
                         continue;
                     }
 
-                    bool near = false;
-                    for (int dy = -2; dy <= 2 && !near; dy++)
+                    float best = rimRadius + 1f;
+                    int reach = Mathf.CeilToInt(rimRadius);
+
+                    for (int dy = -reach; dy <= reach; dy++)
                     {
-                        for (int dx = -2; dx <= 2; dx++)
+                        for (int dx = -reach; dx <= reach; dx++)
                         {
                             int nx = x + dx;
                             int ny = y + dy;
                             if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
-                            if (cover[ny * size + nx] > 0.6f)
-                            {
-                                near = true;
-                                break;
-                            }
+                            if (cover[ny * size + nx] <= 0.55f) continue;
+
+                            float d = Mathf.Sqrt(dx * dx + dy * dy);
+                            if (d < best) best = d;
                         }
                     }
 
-                    if (!near)
+                    if (best > rimRadius)
                     {
                         result[i] = px[i];
                         continue;
                     }
 
-                    float a = 0.62f;
+                    // Внутри контура белый непрозрачный, снаружи — мягкий сход.
+                    float a = Mathf.Clamp01((rimRadius - best + 1f) / 2.2f);
                     float baseA = px[i].a;
                     float outA = a + baseA * (1f - a);
                     result[i] = new Color(
