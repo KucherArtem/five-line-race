@@ -28,8 +28,9 @@ namespace FiveLineRace
         /// <summary>Шаг полосы, накопленный наклоном или экранной кнопкой.</summary>
         static int pendingStep;
 
-        /// <summary>Наклон уже сработал и ждёт возврата телефона в нейтраль.</summary>
-        static bool tiltArmed;
+        /// <summary>Направление удержания наклона и время следующего шага.</summary>
+        static int tiltDirection;
+        static float tiltNextStepAt;
 
         static float tiltFiltered;
         static bool tiltFilterReady;
@@ -44,7 +45,8 @@ namespace FiveLineRace
         public static void ResetTilt()
         {
             pendingStep = 0;
-            tiltArmed = false;
+            tiltDirection = 0;
+            tiltNextStepAt = 0f;
             tiltFilterReady = false;
             tiltFiltered = 0f;
         }
@@ -255,8 +257,8 @@ namespace FiveLineRace
         }
 
         /// <summary>
-        /// Наклон телефона: одно срабатывание на наклон, следующее — только
-        /// после возврата в нейтраль. Иначе машина улетала бы через все полосы.
+        /// Наклон телефона: пока он удерживается, машина шаг за шагом едет
+        /// к краю дороги; после возврата в нейтраль движение прекращается.
         /// </summary>
         static void ReadTilt()
         {
@@ -320,14 +322,29 @@ namespace FiveLineRace
                 tiltFiltered = Mathf.Lerp(tiltFiltered, x, k);
             }
 
-            if (tiltArmed && Mathf.Abs(tiltFiltered) > threshold)
+            // Пока телефон наклонён, машина сама едет к краю: шаг повторяется,
+            // пока наклон не вернут в нейтраль. У края шаги просто игнорируются.
+            const float repeat = 0.22f;
+            int dir = 0;
+            if (Mathf.Abs(tiltFiltered) > threshold) dir = tiltFiltered > 0f ? 1 : -1;
+
+            if (dir != 0)
             {
-                pendingStep = tiltFiltered > 0f ? 1 : -1;
-                tiltArmed = false;
+                if (dir != tiltDirection)
+                {
+                    tiltDirection = dir;
+                    tiltNextStepAt = Time.unscaledTime;
+                }
+
+                if (Time.unscaledTime >= tiltNextStepAt)
+                {
+                    pendingStep = dir;
+                    tiltNextStepAt = Time.unscaledTime + repeat;
+                }
             }
-            else if (!tiltArmed && Mathf.Abs(tiltFiltered) < release)
+            else if (Mathf.Abs(tiltFiltered) < release)
             {
-                tiltArmed = true;
+                tiltDirection = 0;
             }
         }
 

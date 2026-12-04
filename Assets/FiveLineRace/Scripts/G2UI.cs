@@ -31,7 +31,6 @@ namespace FiveLineRace
         Image[] carFrames;
         CanvasGroup[] carPreviews;
         GameObject[] carLocks;
-        Image[] carCaptions;
         GameObject menuPanel;
         GameObject crashPanel;
         GameObject recordsPanel;
@@ -278,7 +277,6 @@ namespace FiveLineRace
             carFrames = new Image[count];
             carPreviews = new CanvasGroup[count];
             carLocks = new GameObject[count];
-            carCaptions = new Image[count];
 
             for (int i = 0; i < count; i++)
             {
@@ -313,10 +311,6 @@ namespace FiveLineRace
 
                 carLocks[i] = BuildLockIcon(card);
 
-                // Тёмная плашка под подписями: большой замок не мешает читать текст.
-                carCaptions[i] = MakeImage(card, "Caption", new Color(0.02f, 0.03f, 0.06f, 0.9f),
-                    center, center, new Vector2(0f, -110f), new Vector2(394f, 86f));
-
                 carNames[i] = MakeText(card, "Name", skin.Name, 28, Color.white, center, center,
                     new Vector2(0f, -100f), new Vector2(380f, 40f));
                 carStatus[i] = MakeText(card, "Status", "", 22, FaintText, center, center,
@@ -350,14 +344,14 @@ namespace FiveLineRace
             root.anchorMin = center;
             root.anchorMax = center;
             root.pivot = center;
-            root.anchoredPosition = new Vector2(0f, 40f);
+            root.anchoredPosition = new Vector2(0f, 45f);
             root.sizeDelta = new Vector2(150f, 150f);
-            // Замок занимает почти всю карточку; подписи рисуются поверх.
-            root.localScale = new Vector3(2.6f, 2.6f, 1f);
+            // Крупный, но не на всю карточку замок; подписи остаются открытыми.
+            root.localScale = new Vector3(1.7f, 1.7f, 1f);
 
-            Color metal = new Color(1f, 1f, 1f, 0.82f);
-            Color body = new Color(1f, 1f, 1f, 0.64f);
-            Color outline = new Color(0.02f, 0.03f, 0.06f, 0.62f);
+            Color metal = new Color(1f, 1f, 1f, 0.55f);
+            Color body = new Color(1f, 1f, 1f, 0.38f);
+            Color outline = new Color(0.02f, 0.03f, 0.06f, 0.45f);
 
             // Дужка: верхняя перекладина и две ножки.
             MakeLockPart(root, "ShackleTop", metal, outline,
@@ -370,7 +364,7 @@ namespace FiveLineRace
             // Корпус и замочная скважина.
             MakeLockPart(root, "Body", body, outline,
                 new Vector2(0f, -28f), new Vector2(104f, 80f));
-            MakeImage(root, "Keyhole", new Color(0.02f, 0.03f, 0.06f, 0.78f), center, center,
+            MakeImage(root, "Keyhole", new Color(0.02f, 0.03f, 0.06f, 0.6f), center, center,
                 new Vector2(0f, -28f), new Vector2(13f, 34f));
 
             return root.gameObject;
@@ -686,7 +680,7 @@ namespace FiveLineRace
         {
             switch (G2Controls.Mode)
             {
-                case G2Controls.ControlMode.Tilt: return "НАКЛОН ТЕЛЕФОНА ВЛЕВО / ВПРАВО";
+                case G2Controls.ControlMode.Tilt: return "ДЕРЖИТЕ НАКЛОН — МАШИНА ЕДЕТ К КРАЮ";
                 case G2Controls.ControlMode.Buttons: return "ДВЕ КРУГЛЫЕ КНОПКИ «←» И «→» ВНИЗУ";
                 default: return "СВАЙП ВЛЕВО / ВПРАВО";
             }
@@ -811,7 +805,6 @@ namespace FiveLineRace
 
                 carPreviews[i].alpha = unlocked ? 1f : 0.32f;
                 if (carLocks[i] != null) carLocks[i].SetActive(!unlocked);
-                if (carCaptions[i] != null) carCaptions[i].gameObject.SetActive(!unlocked);
                 carNames[i].color = unlocked ? Color.white : FaintText;
                 carFrames[i].color = active
                     ? G2.Cyan
@@ -881,10 +874,6 @@ namespace FiveLineRace
             Sprite heartSprite = CreateHeartSprite();
             Vector2 center = new Vector2(0.5f, 0.5f);
 
-            // Подложка под всей колонкой: 3 ярких и 2 потускневших сердца.
-            MakeImage(holder, "Plate", new Color(0.02f, 0.03f, 0.07f, 0.5f), Vector2.one,
-                Vector2.one, new Vector2(-24f, -340f), new Vector2(82f, 398f));
-
             for (int i = 0; i < G2.MaxLives; i++)
             {
                 var cell = MakeRect(holder, "Heart" + i);
@@ -892,11 +881,11 @@ namespace FiveLineRace
                 cell.anchorMax = Vector2.one;
                 cell.pivot = new Vector2(0.5f, 0.5f);
                 cell.anchoredPosition = new Vector2(-62f, -196f - i * 72f);
-                cell.sizeDelta = new Vector2(64f, 64f);
+                cell.sizeDelta = new Vector2(68f, 68f);
 
                 lifeIcons[i] = cell.gameObject.AddComponent<CanvasGroup>();
 
-                var icon = MakeImage(cell, "Heart", Color.white, center, center, Vector2.zero, new Vector2(64f, 64f));
+                var icon = MakeImage(cell, "Heart", Color.white, center, center, Vector2.zero, new Vector2(68f, 68f));
                 icon.sprite = heartSprite;
                 icon.preserveAspect = true;
             }
@@ -1137,8 +1126,8 @@ namespace FiveLineRace
         }
 
         /// <summary>
-        /// Красное сердечко для жизней. Две круглые доли и нижняя половина
-        /// эллипса дают мягкий округлый низ без острого кончика.
+        /// Красное сердечко для жизней: округлые доли, мягкий низ, глянцевый
+        /// блик и тёмный контур, чтобы читалось на дороге без подложки.
         /// </summary>
         static Sprite CreateHeartSprite()
         {
@@ -1147,9 +1136,11 @@ namespace FiveLineRace
             tex.filterMode = FilterMode.Bilinear;
             tex.wrapMode = TextureWrapMode.Clamp;
 
-            Color top = new Color(1f, 0.24f, 0.30f);
-            Color bottom = new Color(0.60f, 0.03f, 0.10f);
+            Color low = new Color(0.62f, 0.02f, 0.08f);
+            Color mid = new Color(0.95f, 0.10f, 0.20f);
+            Color high = new Color(1f, 0.38f, 0.46f);
             var px = new Color[size * size];
+            var cover = new float[size * size];
 
             for (int y = 0; y < size; y++)
             {
@@ -1166,63 +1157,123 @@ namespace FiveLineRace
                             float u = (x + (sx + 0.5f) / 3f) / size * 2f - 1f;
                             float v = (y + (sy + 0.5f) / 3f) / size * 2f - 1f;
 
-                            // Фигура занимает почти всё поле спрайта.
-                            float hu = u * 0.88f;
-                            float hv = v * 0.92f - 0.10f;
+                            float hu = u * 0.86f;
+                            float hv = v * 0.90f - 0.06f;
 
-                            // Две круглые доли сверху.
-                            float lx = hu + 0.36f;
-                            float ly = hv - 0.30f;
-                            float rx = hu - 0.36f;
-                            float ry = hv - 0.30f;
-                            const float lobe = 0.45f;
-
-                            bool inside =
-                                lx * lx + ly * ly <= lobe * lobe ||
-                                rx * rx + ry * ry <= lobe * lobe;
-
-                            // Нижняя половина эллипса: полный корпус и мягкий низ.
-                            if (!inside && hv <= 0.30f)
-                            {
-                                float ex = hu / 0.72f;
-                                float ey = (hv - 0.30f) / 1.25f;
-                                inside = ex * ex + ey * ey <= 1f;
-                            }
-
-                            if (!inside) continue;
+                            if (!HeartContains(hu, hv)) continue;
 
                             hits++;
-                            Color c = Color.Lerp(bottom, top, Mathf.InverseLerp(-0.95f, 0.75f, hv));
 
-                            // Мягкий блик на левой верхней доле.
-                            float ddx = (hu + 0.34f) / 0.24f;
-                            float ddy = (hv - 0.36f) / 0.17f;
-                            float glow = Mathf.Clamp01(1f - ddx * ddx - ddy * ddy);
-                            if (glow > 0f)
-                            {
-                                c = Color.Lerp(c, new Color(1f, 0.74f, 0.77f), glow * 0.5f);
-                            }
+                            float t = Mathf.InverseLerp(-0.80f, 0.72f, hv);
+                            Color c = t < 0.55f
+                                ? Color.Lerp(low, mid, t / 0.55f)
+                                : Color.Lerp(mid, high, (t - 0.55f) / 0.45f);
+
+                            // Глянцевый блик на левой верхней доле.
+                            float dx = (hu + 0.30f) / 0.20f;
+                            float dy = (hv - 0.40f) / 0.15f;
+                            float spec = Mathf.Clamp01(1f - dx * dx - dy * dy);
+                            c = Color.Lerp(c, new Color(1f, 0.86f, 0.88f), Mathf.Pow(spec, 1.5f) * 0.8f);
+
+                            // Мягкое свечение у верхней кромки.
+                            float rim = Mathf.Clamp01((hv - 0.30f) / 0.35f);
+                            c = Color.Lerp(c, new Color(1f, 0.55f, 0.60f), rim * 0.18f);
 
                             sum += c;
                         }
                     }
 
+                    int i = y * size + x;
+
                     if (hits == 0)
                     {
-                        px[y * size + x] = new Color(0f, 0f, 0f, 0f);
+                        px[i] = new Color(0f, 0f, 0f, 0f);
+                        cover[i] = 0f;
                         continue;
                     }
 
                     Color color = sum / hits;
                     color.a = hits / 9f;
-                    px[y * size + x] = color;
+                    px[i] = color;
+                    cover[i] = color.a;
                 }
             }
 
-            tex.SetPixels(px);
+            // Тёмный контур в 1–2 пикселя: сердечки читаются без подложки.
+            var rimColor = new Color(0.26f, 0.01f, 0.05f);
+            var result = new Color[size * size];
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    int i = y * size + x;
+
+                    if (cover[i] >= 0.45f)
+                    {
+                        result[i] = px[i];
+                        continue;
+                    }
+
+                    bool near = false;
+                    for (int dy = -2; dy <= 2 && !near; dy++)
+                    {
+                        for (int dx = -2; dx <= 2; dx++)
+                        {
+                            int nx = x + dx;
+                            int ny = y + dy;
+                            if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
+                            if (cover[ny * size + nx] > 0.6f)
+                            {
+                                near = true;
+                                break;
+                            }
+                        }
+                    }
+
+                    if (!near)
+                    {
+                        result[i] = px[i];
+                        continue;
+                    }
+
+                    float a = 0.62f;
+                    float baseA = px[i].a;
+                    float outA = a + baseA * (1f - a);
+                    result[i] = new Color(
+                        (rimColor.r * a + px[i].r * baseA * (1f - a)) / outA,
+                        (rimColor.g * a + px[i].g * baseA * (1f - a)) / outA,
+                        (rimColor.b * a + px[i].b * baseA * (1f - a)) / outA,
+                        outA);
+                }
+            }
+
+            tex.SetPixels(result);
             tex.Apply();
 
             return Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        /// <summary>Силуэт сердечка: две круглые доли и округлый низ.</summary>
+        static bool HeartContains(float hu, float hv)
+        {
+            const float lobe = 0.42f;
+            float lx = hu + 0.34f;
+            float ly = hv - 0.28f;
+            float rx = hu - 0.34f;
+            float ry = hv - 0.28f;
+
+            if (lx * lx + ly * ly <= lobe * lobe) return true;
+            if (rx * rx + ry * ry <= lobe * lobe) return true;
+
+            if (hv <= 0.28f)
+            {
+                float ex = hu / 0.66f;
+                float ey = (hv - 0.28f) / 1.05f;
+                return ex * ex + ey * ey <= 1f;
+            }
+
+            return false;
         }
 
         void LoadFont()
