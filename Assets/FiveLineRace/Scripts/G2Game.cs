@@ -142,8 +142,8 @@ namespace FiveLineRace
         {
             Input2D.EnsureTick();
 
-            // Музыка звучит только в меню и гараже; в заезде её сменяет мотор.
-            G2Audio.SetMenuMusic(State == Game2State.Menu);
+            // Музыка звучит в меню и в заезде; на паузе и на экране аварии затихает.
+            G2Audio.SetMusic(State == Game2State.Menu || State == Game2State.Playing);
 
             // Кнопки меню проверяем вручную: EventSystem в проекте не нужен,
             // весь ввод уже идёт через Input2D.
@@ -197,6 +197,12 @@ namespace FiveLineRace
                 CheckHits();
                 ui.SetHud(Score, Best, Coins, Speed);
             }
+            else if (State == Game2State.Paused)
+            {
+                // Время остановлено (Time.timeScale = 0), но интерфейс
+                // продолжает работать на unscaled-времени.
+                G2Audio.SetEngine(0f, false);
+            }
             else
             {
                 Speed = Mathf.MoveTowards(Speed, 0f, 28f * Time.deltaTime);
@@ -214,6 +220,7 @@ namespace FiveLineRace
             {
                 if (ui != null && ui.CancelNickEdit()) { }
                 else if (ui.OverlayOpen) ui.CloseOverlays();
+                else if (State == Game2State.Paused) ResumeRun();
                 else if (State == Game2State.Playing || State == Game2State.Crashed) ExitRun();
                 else QuitGame();
             }
@@ -261,7 +268,9 @@ namespace FiveLineRace
             G2Audio.SetEngine(0f, false);
             ui.Flash();
             ui.ShowLives(false);
+            ui.ShowHud(false);
             ui.ShowControlPad(false);
+            ui.ShowPauseButton(false);
 
             StartCoroutine(SlowMotion());
             StartCoroutine(ShowCrashLater());
@@ -317,13 +326,50 @@ namespace FiveLineRace
             ui.ShowCrash(false, 0, Best);
             ui.ResetHud();
             ui.SetLives(Lives);
+            ui.ShowHud(true);
             ui.ShowLives(true);
             ui.ShowControlPad(true);
+            ui.ShowPauseButton(true);
 
             G2Audio.Play(Sfx.Start);
             G2Audio.SetEngine(0f, true);
 
             State = Game2State.Playing;
+        }
+
+        /// <summary>
+        /// Пауза во время заезда: время останавливается, показывается тот же
+        /// экран, что и после аварии, но с заголовком «ПАУЗА».
+        /// </summary>
+        public void PauseRun()
+        {
+            if (State != Game2State.Playing) return;
+
+            State = Game2State.Paused;
+            Time.timeScale = 0f;
+
+            G2Audio.SetEngine(0f, false);
+            ui.ShowControlPad(false);
+            ui.ShowPauseButton(false);
+            ui.ShowHud(false);
+            ui.ShowLives(false);
+            ui.ShowPause(true, Score, Best);
+        }
+
+        /// <summary>Продолжает заезд с паузы.</summary>
+        public void ResumeRun()
+        {
+            if (State != Game2State.Paused) return;
+
+            State = Game2State.Playing;
+            Time.timeScale = 1f;
+
+            ui.ShowPause(false, 0, Best);
+            ui.ShowHud(true);
+            ui.ShowLives(true);
+            ui.ShowControlPad(true);
+            ui.ShowPauseButton(true);
+            inputUnlockTime = Time.unscaledTime + 0.25f;
         }
 
         /// <summary>
@@ -354,9 +400,11 @@ namespace FiveLineRace
             ui.ShowCrash(false, 0, Best);
             ui.CloseOverlays();
             ui.ResetHud();
+            ui.ShowHud(true);
             ui.SetLives(G2.StartLives);
             ui.ShowLives(false);
             ui.ShowControlPad(false);
+            ui.ShowPauseButton(false);
             ui.SetHud(0, Best, 0, 0f);
             ui.ShowMenu(true);
 

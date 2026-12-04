@@ -38,12 +38,17 @@ namespace FiveLineRace
         GameObject settingsPanel;
         GameObject livesRoot;
         CanvasGroup[] lifeIcons;
+        Text crashTitle;
         Image flash;
         Coroutine flashRoutine;
         Coroutine speedPopRoutine;
         int highlightPlace;
+        UiButton musicButton;
         UiButton soundButton;
         UiButton controlButton;
+        UiButton crashRecordsButton;
+        UiButton crashResumeButton;
+        UiButton pauseButton;
         Text controlHint;
         Text menuSubText;
         GameObject controlPad;
@@ -120,6 +125,9 @@ namespace FiveLineRace
             // ---------- Жизни: покрышки на трассе ----------
             BuildLives(root);
 
+            // ---------- Кнопка паузы в заезде ----------
+            BuildPauseButton(root);
+
             // ---------- Экранные кнопки управления (режим «КНОПКИ») ----------
             BuildControlPad(root);
 
@@ -162,7 +170,7 @@ namespace FiveLineRace
             crashPanel = MakePanel(root, "Crash", new Color(0.05f, 0.01f, 0.05f, 0.72f)).gameObject;
             Transform crash = crashPanel.transform;
 
-            var crashTitle = MakeText(crash, "Title", "АВАРИЯ", 158, G2.Magenta, center, center,
+            crashTitle = MakeText(crash, "Title", "АВАРИЯ", 158, G2.Magenta, center, center,
                 new Vector2(0f, 380f), new Vector2(1000f, 220f));
             AddShadow(crashTitle, new Color(0.45f, 0f, 0.25f, 0.8f), new Vector2(0f, -8f));
 
@@ -184,13 +192,16 @@ namespace FiveLineRace
             nickHint = MakeText(crash, "NickHint", "", 24, FaintText, center, center,
                 new Vector2(0f, -298f), new Vector2(1000f, 40f));
 
-            MakeButton(crash, "RecordsButton", "ТАБЛИЦА РЕКОРДОВ", new Vector2(0f, -375f), new Vector2(700f, 100f), OpenRecords);
+            crashRecordsButton = MakeButton(crash, "RecordsButton", "ТАБЛИЦА РЕКОРДОВ", new Vector2(0f, -375f), new Vector2(700f, 100f), OpenRecords);
+
+            crashResumeButton = MakeButton(crash, "ResumeButton", "ПРОДОЛЖИТЬ", new Vector2(0f, -375f), new Vector2(700f, 100f), ResumeFromPause);
 
             MakeButton(crash, "FinishButton", "ЗАВЕРШИТЬ", new Vector2(0f, -490f), new Vector2(700f, 100f), ExitToMenu);
 
             crashPrompt = MakeText(crash, "Prompt", "НАЖМИТЕ, ЧТОБЫ ПОВТОРИТЬ", 44, Color.white, center, center,
                 new Vector2(0f, -590f), new Vector2(1150f, 90f));
 
+            crashResumeButton.rect.gameObject.SetActive(false);
             crashPanel.SetActive(false);
 
             // ---------- Таблица рекордов и выбор машины ----------
@@ -402,14 +413,20 @@ namespace FiveLineRace
             controlHint = MakeText(panel, "ControlHint", ControlHintText(), 26, FaintText, center, center,
                 new Vector2(0f, 405f), new Vector2(1000f, 44f));
 
-            MakeText(panel, "Sub2", "ЗВУК", 30, SubText, center, center,
-                new Vector2(0f, 300f), new Vector2(900f, 50f));
+            MakeText(panel, "Sub2", "МУЗЫКА И ЗВУКИ", 30, SubText, center, center,
+                new Vector2(0f, 320f), new Vector2(900f, 50f));
+
+            musicButton = MakeButton(panel, "MusicButton", MusicLabel(G2Audio.MusicEnabled),
+                new Vector2(0f, 225f), new Vector2(620f, 104f), ToggleMusic, 38);
+
+            MakeText(panel, "MusicHint", "ФОНОВАЯ МУЗЫКА В МЕНЮ И ЗАЕЗДЕ", 26, FaintText, center, center,
+                new Vector2(0f, 148f), new Vector2(1000f, 44f));
 
             soundButton = MakeButton(panel, "SoundButton", SoundLabel(G2Audio.Enabled),
-                new Vector2(0f, 175f), new Vector2(620f, 116f), ToggleSound, 40);
+                new Vector2(0f, 40f), new Vector2(620f, 104f), ToggleSound, 38);
 
-            MakeText(panel, "SoundHint", "ЭФФЕКТЫ И ГУЛ МОТОРА", 28, FaintText, center, center,
-                new Vector2(0f, 70f), new Vector2(1000f, 50f));
+            MakeText(panel, "SoundHint", "ЭФФЕКТЫ И ГУЛ МОТОРА", 26, FaintText, center, center,
+                new Vector2(0f, -24f), new Vector2(1000f, 44f));
 
             MakeText(panel, "Hint", "НАСТРОЙКИ СОХРАНЯЮТСЯ АВТОМАТИЧЕСКИ", 26, FaintText, center, center,
                 new Vector2(0f, -420f), new Vector2(1000f, 50f));
@@ -649,6 +666,18 @@ namespace FiveLineRace
             RefreshSoundLabel();
         }
 
+        void ToggleMusic()
+        {
+            G2Audio.ToggleMusic();
+            RefreshSoundLabel();
+        }
+
+        /// <summary>Кнопка «ПРОДОЛЖИТЬ» на экране паузы.</summary>
+        void ResumeFromPause()
+        {
+            if (Game2Manager.Instance != null) Game2Manager.Instance.ResumeRun();
+        }
+
         void ToggleControl()
         {
             int next = (int)G2Controls.Mode + 1;
@@ -703,15 +732,25 @@ namespace FiveLineRace
 
         void RefreshSoundLabel()
         {
+            if (musicButton != null && musicButton.label != null)
+            {
+                musicButton.label.text = MusicLabel(G2Audio.MusicEnabled);
+            }
+
             if (soundButton != null && soundButton.label != null)
             {
                 soundButton.label.text = SoundLabel(G2Audio.Enabled);
             }
         }
 
+        static string MusicLabel(bool enabled)
+        {
+            return enabled ? "МУЗЫКА: ВКЛ" : "МУЗЫКА: ВЫКЛ";
+        }
+
         static string SoundLabel(bool enabled)
         {
-            return enabled ? "ЗВУК: ВКЛ" : "ЗВУК: ВЫКЛ";
+            return enabled ? "ЗВУКИ: ВКЛ" : "ЗВУКИ: ВЫКЛ";
         }
 
         public bool OverlayOpen
@@ -859,7 +898,7 @@ namespace FiveLineRace
             }
         }
 
-        /// <summary>Сердечки-жизни вертикальной колонкой в правом верхнем углу, под спидометром.</summary>
+        /// <summary>Покрышки-жизни вертикальной колонкой в правом верхнем углу, под спидометром.</summary>
         void BuildLives(RectTransform root)
         {
             var holder = MakeRect(root, "Lives");
@@ -871,12 +910,12 @@ namespace FiveLineRace
             livesRoot = holder.gameObject;
 
             lifeIcons = new CanvasGroup[G2.MaxLives];
-            Sprite heartSprite = CreateHeartSprite();
+            Sprite wheelSprite = CreateWheelSprite();
             Vector2 center = new Vector2(0.5f, 0.5f);
 
             for (int i = 0; i < G2.MaxLives; i++)
             {
-                var cell = MakeRect(holder, "Heart" + i);
+                var cell = MakeRect(holder, "Wheel" + i);
                 cell.anchorMin = Vector2.one;
                 cell.anchorMax = Vector2.one;
                 cell.pivot = new Vector2(0.5f, 0.5f);
@@ -885,13 +924,119 @@ namespace FiveLineRace
 
                 lifeIcons[i] = cell.gameObject.AddComponent<CanvasGroup>();
 
-                var icon = MakeImage(cell, "Heart", Color.white, center, center, Vector2.zero, new Vector2(68f, 68f));
-                icon.sprite = heartSprite;
+                var icon = MakeImage(cell, "Wheel", Color.white, center, center, Vector2.zero, new Vector2(68f, 68f));
+                icon.sprite = wheelSprite;
                 icon.preserveAspect = true;
             }
 
             SetLives(G2.StartLives);
             ShowLives(false);
+        }
+
+        // ---------- Кнопка паузы ----------
+
+        /// <summary>Прозрачный значок паузы в верхнем левом углу: виден только в заезде.</summary>
+        void BuildPauseButton(RectTransform root)
+        {
+            RectTransform rt = MakeRect(root, "PauseButton");
+            rt.anchorMin = new Vector2(0f, 1f);
+            rt.anchorMax = new Vector2(0f, 1f);
+            rt.pivot = new Vector2(0f, 1f);
+            rt.anchoredPosition = new Vector2(36f, -148f);
+            rt.sizeDelta = new Vector2(96f, 96f);
+
+            var icon = MakeImage(rt, "Icon", Color.white,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, new Vector2(84f, 84f));
+            icon.sprite = CreatePauseSprite();
+            icon.preserveAspect = true;
+
+            pauseButton = new UiButton { rect = rt, action = PauseRun };
+            buttons.Add(pauseButton);
+
+            rt.gameObject.SetActive(false);
+        }
+
+        /// <summary>
+        /// Прозрачный значок паузы: две скруглённые вертикальные полосы
+        /// с мягким тёмным контуром. Фона и рамки нет — только сам символ.
+        /// </summary>
+        static Sprite CreatePauseSprite()
+        {
+            const int size = 128;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Bilinear;
+            tex.wrapMode = TextureWrapMode.Clamp;
+
+            Color top = new Color(0.92f, 0.99f, 1f);
+            Color bottom = new Color(0.45f, 0.88f, 1f);
+            Color outline = new Color(0.01f, 0.03f, 0.07f);
+            var px = new Color[size * size];
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float u = x + 0.5f;
+                    float v = y + 0.5f;
+
+                    float d = Mathf.Min(
+                        RoundedBarDistance(u, v, 44f),
+                        RoundedBarDistance(u, v, 84f));
+
+                    float inA = Mathf.Clamp01(0.5f - d);
+                    float outA = Mathf.Clamp01(0.5f - (d - 2.4f));
+
+                    Color c;
+                    if (inA > 0f)
+                    {
+                        float t = Mathf.InverseLerp(18f, 110f, v);
+                        c = Color.Lerp(bottom, top, t);
+                        c.a = inA;
+                    }
+                    else if (outA > 0f)
+                    {
+                        c = outline;
+                        c.a = outA * 0.55f;
+                    }
+                    else
+                    {
+                        c = new Color(0f, 0f, 0f, 0f);
+                    }
+
+                    px[y * size + x] = c;
+                }
+            }
+
+            tex.SetPixels(px);
+            tex.Apply();
+
+            return Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        /// <summary>Расстояние до скруглённой полосы паузы (отрицательное внутри).</summary>
+        static float RoundedBarDistance(float x, float y, float centerX)
+        {
+            const float halfWidth = 12f;
+            const float halfHeight = 38f;
+            const float radius = 11f;
+            const float centerY = 64f;
+
+            float dx = Mathf.Abs(x - centerX) - (halfWidth - radius);
+            float dy = Mathf.Abs(y - centerY) - (halfHeight - radius);
+            float outside = Mathf.Sqrt(Mathf.Max(dx, 0f) * Mathf.Max(dx, 0f) +
+                                       Mathf.Max(dy, 0f) * Mathf.Max(dy, 0f));
+            return outside + Mathf.Min(Mathf.Max(dx, dy), 0f) - radius;
+        }
+
+        void PauseRun()
+        {
+            if (Game2Manager.Instance != null) Game2Manager.Instance.PauseRun();
+        }
+
+        public void ShowPauseButton(bool show)
+        {
+            if (pauseButton != null) pauseButton.rect.gameObject.SetActive(show);
         }
 
         // ---------- Экранные кнопки управления ----------
@@ -1126,23 +1271,26 @@ namespace FiveLineRace
         }
 
         /// <summary>
-        /// Сердечко-жвачка в духе Love Is: ярко-розовое, глянцевое, с белой
-        /// карамельной окантовкой и крупным бликом. Белый контур держит форму
-        /// на тёмной дороге и не даёт сердечку сливаться с фоном.
+        /// Покрышка-жизнь: тёмная резина с протектором, светлый пятиспицевый
+        /// диск и яркий внешний обод. Светлый обод держит колесо на тёмной
+        /// дороге и не даёт ему сливаться с фоном.
         /// </summary>
-        static Sprite CreateHeartSprite()
+        static Sprite CreateWheelSprite()
         {
             const int size = 128;
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
             tex.filterMode = FilterMode.Bilinear;
             tex.wrapMode = TextureWrapMode.Clamp;
 
-            Color low = new Color(0.72f, 0.02f, 0.17f);
-            Color mid = new Color(0.99f, 0.14f, 0.38f);
-            Color high = new Color(1f, 0.62f, 0.73f);
-            Color shine = new Color(1f, 0.97f, 0.98f);
+            Color tireDark = new Color(0.075f, 0.085f, 0.11f);
+            Color tireSide = new Color(0.23f, 0.26f, 0.32f);
+            Color edge = new Color(0.78f, 0.87f, 0.98f);
+            Color rimLight = new Color(0.93f, 0.96f, 1f);
+            Color rimDark = new Color(0.40f, 0.45f, 0.55f);
+            Color gap = new Color(0.07f, 0.09f, 0.13f);
+            Color hubLight = new Color(0.72f, 0.80f, 0.92f);
+            Color hubDark = new Color(0.18f, 0.21f, 0.27f);
             var px = new Color[size * size];
-            var cover = new float[size * size];
 
             for (int y = 0; y < size; y++)
             {
@@ -1158,34 +1306,57 @@ namespace FiveLineRace
                         {
                             float u = (x + (sx + 0.5f) / 3f) / size * 2f - 1f;
                             float v = (y + (sy + 0.5f) / 3f) / size * 2f - 1f;
+                            float r = Mathf.Sqrt(u * u + v * v);
 
-                            float hu = u * 0.84f;
-                            float hv = v * 0.88f - 0.06f;
-
-                            if (!HeartContains(hu, hv)) continue;
+                            if (r > 0.995f) continue;
 
                             hits++;
 
-                            float t = Mathf.InverseLerp(-0.80f, 0.74f, hv);
-                            Color c = t < 0.5f
-                                ? Color.Lerp(low, mid, t / 0.5f)
-                                : Color.Lerp(mid, high, (t - 0.5f) / 0.5f);
+                            float ang = Mathf.Atan2(v, u);
+                            Color c;
 
-                            // Крупный мягкий блик на левой доле — «карамель».
-                            float dx = (hu + 0.31f) / 0.24f;
-                            float dy = (hv - 0.42f) / 0.19f;
-                            float spec = Mathf.Clamp01(1f - dx * dx - dy * dy);
-                            c = Color.Lerp(c, shine, Mathf.Pow(spec, 1.15f) * 0.9f);
+                            if (r > 0.70f)
+                            {
+                                // Резина: тёмный протектор и светлый внешний обод.
+                                float k = Mathf.InverseLerp(0.70f, 0.98f, r);
+                                c = Color.Lerp(tireSide, tireDark, k * 0.85f);
 
-                            // Маленький блик-искра на правой доле.
-                            float sx2 = (hu - 0.16f) / 0.09f;
-                            float sy2 = (hv - 0.46f) / 0.08f;
-                            float spark = Mathf.Clamp01(1f - sx2 * sx2 - sy2 * sy2);
-                            c = Color.Lerp(c, shine, Mathf.Pow(spark, 2f) * 0.55f);
+                                float tread = Mathf.Cos(ang * 14f);
+                                if (tread > 0.35f) c = Color.Lerp(c, tireDark, 0.45f);
 
-                            // Сочный тёмный низ: объём и «жвачная» плотность.
-                            float depth = Mathf.Clamp01((-hv - 0.05f) / 0.75f);
-                            c = Color.Lerp(c, low, depth * 0.35f);
+                                if (r > 0.90f)
+                                {
+                                    c = Color.Lerp(c, edge,
+                                        Mathf.InverseLerp(0.90f, 0.985f, r) * 0.85f);
+                                }
+
+                                // Мягкий блик сверху слева.
+                                float gloss = Mathf.Clamp01(1f -
+                                    ((u + 0.30f) * (u + 0.30f) + (v - 0.42f) * (v - 0.42f)) / 0.10f);
+                                c = Color.Lerp(c, Color.white, gloss * 0.16f);
+                            }
+                            else if (r > 0.52f)
+                            {
+                                // Светлый обод диска.
+                                float k = Mathf.InverseLerp(0.52f, 0.70f, r);
+                                c = Color.Lerp(rimLight, rimDark, k * 0.75f);
+                                if (r < 0.545f) c = Color.Lerp(c, gap, 0.5f);
+                            }
+                            else if (r > 0.17f)
+                            {
+                                // Пять спиц, между ними тёмные просветы.
+                                float spoke = Mathf.Cos(ang * 5f);
+                                float k = Mathf.InverseLerp(0.17f, 0.52f, r);
+                                c = spoke > 0.22f
+                                    ? Color.Lerp(rimDark, rimLight, 0.35f + 0.65f * k)
+                                    : gap;
+                                if (r > 0.49f) c = Color.Lerp(c, rimDark, 0.4f);
+                            }
+                            else
+                            {
+                                // Ступица.
+                                c = Color.Lerp(hubLight, hubDark, r / 0.17f);
+                            }
 
                             sum += c;
                         }
@@ -1196,95 +1367,19 @@ namespace FiveLineRace
                     if (hits == 0)
                     {
                         px[i] = new Color(0f, 0f, 0f, 0f);
-                        cover[i] = 0f;
                         continue;
                     }
 
                     Color color = sum / hits;
                     color.a = hits / 9f;
                     px[i] = color;
-                    cover[i] = color.a;
                 }
             }
 
-            // Белая карамельная окантовка: расширяем силуэт на 4 пикселя.
-            var rimColor = new Color(1f, 0.965f, 0.95f);
-            var result = new Color[size * size];
-            const float rimRadius = 4f;
-
-            for (int y = 0; y < size; y++)
-            {
-                for (int x = 0; x < size; x++)
-                {
-                    int i = y * size + x;
-
-                    if (cover[i] >= 0.55f)
-                    {
-                        result[i] = px[i];
-                        continue;
-                    }
-
-                    float best = rimRadius + 1f;
-                    int reach = Mathf.CeilToInt(rimRadius);
-
-                    for (int dy = -reach; dy <= reach; dy++)
-                    {
-                        for (int dx = -reach; dx <= reach; dx++)
-                        {
-                            int nx = x + dx;
-                            int ny = y + dy;
-                            if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
-                            if (cover[ny * size + nx] <= 0.55f) continue;
-
-                            float d = Mathf.Sqrt(dx * dx + dy * dy);
-                            if (d < best) best = d;
-                        }
-                    }
-
-                    if (best > rimRadius)
-                    {
-                        result[i] = px[i];
-                        continue;
-                    }
-
-                    // Внутри контура белый непрозрачный, снаружи — мягкий сход.
-                    float a = Mathf.Clamp01((rimRadius - best + 1f) / 2.2f);
-                    float baseA = px[i].a;
-                    float outA = a + baseA * (1f - a);
-                    result[i] = new Color(
-                        (rimColor.r * a + px[i].r * baseA * (1f - a)) / outA,
-                        (rimColor.g * a + px[i].g * baseA * (1f - a)) / outA,
-                        (rimColor.b * a + px[i].b * baseA * (1f - a)) / outA,
-                        outA);
-                }
-            }
-
-            tex.SetPixels(result);
+            tex.SetPixels(px);
             tex.Apply();
 
             return Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f);
-        }
-
-        /// <summary>Силуэт сердечка: две круглые доли и округлый низ.</summary>
-        static bool HeartContains(float hu, float hv)
-        {
-            const float lobe = 0.42f;
-            float lx = hu + 0.34f;
-            float ly = hv - 0.28f;
-            float rx = hu - 0.34f;
-            float ry = hv - 0.28f;
-
-            if (lx * lx + ly * ly <= lobe * lobe) return true;
-            if (rx * rx + ry * ry <= lobe * lobe) return true;
-
-            if (hv <= 0.28f)
-            {
-                float ex = hu / 0.66f;
-                float ey = (hv - 0.28f) / 1.05f;
-                return ex * ex + ey * ey <= 1f;
-            }
-
-            return false;
         }
 
         void LoadFont()
@@ -1326,6 +1421,10 @@ namespace FiveLineRace
         {
             if (show)
             {
+                SetCrashMode(true);
+                crashTitle.text = "АВАРИЯ";
+                crashTitle.color = G2.Magenta;
+                SetTitleShadow(new Color(0.45f, 0f, 0.25f, 0.8f));
                 crashScoreText.text = score + " М";
                 crashBestText.text = "РЕКОРД " + best + " М";
                 highlightPlace = place;
@@ -1350,6 +1449,43 @@ namespace FiveLineRace
             crashPanel.SetActive(show);
         }
 
+        /// <summary>
+        /// Экран паузы: тот же экран, что после аварии, но с заголовком
+        /// «ПАУЗА» и кнопками «ПРОДОЛЖИТЬ» / «ЗАВЕРШИТЬ».
+        /// </summary>
+        public void ShowPause(bool show, int score, int best)
+        {
+            if (show)
+            {
+                SetCrashMode(false);
+                crashTitle.text = "ПАУЗА";
+                crashTitle.color = G2.Cyan;
+                SetTitleShadow(new Color(0f, 0.5f, 0.7f, 0.7f));
+                crashScoreText.text = score + " М";
+                crashBestText.text = "РЕКОРД " + best + " М";
+                crashPlaceText.text = string.Empty;
+                highlightPlace = 0;
+                CancelNickEdit();
+            }
+            crashPanel.SetActive(show);
+        }
+
+        void SetCrashMode(bool crash)
+        {
+            crashRecordsButton.rect.gameObject.SetActive(crash);
+            crashResumeButton.rect.gameObject.SetActive(!crash);
+            nickButton.rect.gameObject.SetActive(crash);
+            nickHint.gameObject.SetActive(crash);
+            crashPrompt.gameObject.SetActive(crash);
+            crashPlaceText.gameObject.SetActive(crash);
+        }
+
+        void SetTitleShadow(Color color)
+        {
+            var shadow = crashTitle.GetComponent<Shadow>();
+            if (shadow != null) shadow.effectColor = color;
+        }
+
         public void ResetHud()
         {
             scoreText.text = "0 М";
@@ -1371,6 +1507,16 @@ namespace FiveLineRace
         public void ShowLives(bool show)
         {
             if (livesRoot != null) livesRoot.SetActive(show);
+        }
+
+        /// <summary>Показывает или прячет верхний HUD (счёт, рекорд, монеты, скорость).</summary>
+        public void ShowHud(bool show)
+        {
+            if (scoreText != null) scoreText.gameObject.SetActive(show);
+            if (bestText != null) bestText.gameObject.SetActive(show);
+            if (coinText != null) coinText.gameObject.SetActive(show);
+            if (speedText != null) speedText.gameObject.SetActive(show);
+            if (speedPop != null) speedPop.gameObject.SetActive(show);
         }
 
         /// <summary>Короткая подпись у спидометра: +5% или -5%.</summary>
