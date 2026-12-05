@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace FiveLineRace
@@ -23,13 +24,28 @@ namespace FiveLineRace
     {
         const string SoundKey = "FiveLineRace.Sound";
         const string MusicKey = "FiveLineRace.Music";
-        const int SampleRate = 44100;
+
+        // Частота берётся у аудиовыхода: на Android это обычно 48 кГц.
+        // Совпадение частот убирает пересэмплирование и его призвуки.
+        static int sampleRate = 44100;
 
         static AudioSource sfx;
         static AudioSource engine;
         static AudioSource musicA;
         static AudioSource musicB;
         static bool ready;
+
+        // Учёт одновременных эффектов: сумма их пиков не должна выходить
+        // за бюджет, иначе микшер клиппирует и звук начинает хрипеть.
+        struct Voice
+        {
+            public float until;
+            public float peak;
+        }
+
+        static readonly List<Voice> voices = new List<Voice>();
+        static readonly Dictionary<AudioClip, float> clipPeaks =
+            new Dictionary<AudioClip, float>();
 
         static AudioClip click;
         static AudioClip coin;
@@ -51,7 +67,7 @@ namespace FiveLineRace
         static float trackTimer;
         static float musicGain;
         static bool musicWanted;
-        static float musicLevel = 0.5f;
+        static float musicLevel = 0.38f;
 
         const float CrossfadeTime = 3.0f;
 
@@ -77,10 +93,16 @@ namespace FiveLineRace
 
             ready = false;
 
+            // На Android выход обычно 48 кГц; генерируем сразу под него.
+            sampleRate = AudioSettings.outputSampleRate;
+            if (sampleRate < 22050 || sampleRate > 96000) sampleRate = 44100;
+            voices.Clear();
+            clipPeaks.Clear();
+
             sfx = host.AddComponent<AudioSource>();
             sfx.playOnAwake = false;
             sfx.spatialBlend = 0f;
-            sfx.volume = 1f;
+            sfx.volume = 0.8f;
 
             engine = host.AddComponent<AudioSource>();
             engine.playOnAwake = false;
@@ -171,7 +193,61 @@ namespace FiveLineRace
             if (!Ready || !Enabled) return;
 
             AudioClip clip = Get(sound);
-            if (clip != null) sfx.PlayOneShot(clip);
+            if (clip == null) return;
+
+            // Держим общий пик эффектов в пределах бюджета: музыка и мотор
+            // занимают остаток, поэтому микшер не уходит в клиппинг.
+            float now = Time.unscaledTime;
+            float active = ActivePeak(now);
+            float peak = PeakOf(clip) * sfx.volume;
+            const float budget = 0.62f;
+            float scale = 1f;
+
+            if (active + peak > budget)
+            {
+                if (peak <= 0.0001f) return;
+                scale = (budget - active) / peak;
+                if (scale < 0.12f) return;
+            }
+
+            sfx.PlayOneShot(clip, scale);
+            voices.Add(new Voice { until = now + clip.length, peak = peak * scale });
+        }
+
+        /// <summary>Суммарный пик ещё звучащих эффектов; истёкшие убирает.</summary>
+        static float ActivePeak(float now)
+        {
+            float sum = 0f;
+
+            for (int i = voices.Count - 1; i >= 0; i--)
+            {
+                if (voices[i].until <= now) voices.RemoveAt(i);
+                else sum += voices[i].peak;
+            }
+
+            return sum;
+        }
+
+        /// <summary>Пик клипа, посчитанный один раз при первом обращении.</summary>
+        static float PeakOf(AudioClip clip)
+        {
+            float peak;
+
+            if (clipPeaks.TryGetValue(clip, out peak)) return peak;
+
+            int count = clip.samples * clip.channels;
+            var data = new float[count];
+            clip.GetData(data, 0);
+
+            peak = 0f;
+            for (int i = 0; i < count; i++)
+            {
+                float value = Mathf.Abs(data[i]);
+                if (value > peak) peak = value;
+            }
+
+            clipPeaks[clip] = peak;
+            return peak;
         }
 
         /// <summary>
@@ -193,7 +269,7 @@ namespace FiveLineRace
 
             float k = Mathf.Clamp01(speed01);
             engine.pitch = 0.78f + 0.72f * k;
-            engine.volume = Mathf.MoveTowards(engine.volume, 0.10f + 0.05f * k,
+            engine.volume = Mathf.MoveTowards(engine.volume, 0.075f + 0.035f * k,
                 0.4f * Time.unscaledDeltaTime);
         }
 
@@ -328,18 +404,28 @@ namespace FiveLineRace
 
         delegate float Wave(float t);
 
-        static AudioClip MakeClip(string name, float duration, Wave wave)
+        static AudioClip MakeClip(string name, float duration, Wave wave, bool fade = true)
         {
-            int count = Mathf.CeilToInt(duration * SampleRate);
+            int count = Mathf.CeilToInt(duration * sampleRate);
             var data = new float[count];
 
             for (int i = 0; i < count; i++)
             {
-                float t = i / (float)SampleRate;
-                data[i] = Mathf.Clamp(wave(t), -1f, 1f);
+                float t = i / (float)sampleRate;
+                float value = wave(t);
+
+                // Короткие вход/выход убирают щелчки на старте и в конце.
+                if (fade)
+                {
+                    const float fadeTime = 0.0015f;
+                    value *= Mathf.Min(Mathf.Clamp01(t / fadeTime),
+                        Mathf.Clamp01((duration - t) / fadeTime));
+                }
+
+                data[i] = Mathf.Clamp(value, -1f, 1f);
             }
 
-            var clip = AudioClip.Create(name, count, 1, SampleRate, false);
+            var clip = AudioClip.Create(name, count, 1, sampleRate, false);
             clip.SetData(data, 0);
             return clip;
         }
@@ -508,7 +594,7 @@ namespace FiveLineRace
             float beat = 60f / bpm;
             float bar = beat * 4f;
             float length = bar * bars;
-            int count = Mathf.RoundToInt(length * SampleRate);
+            int count = Mathf.RoundToInt(length * sampleRate);
             var data = new float[count];
 
             var rng = new System.Random(19 + index * 41);
@@ -644,36 +730,80 @@ namespace FiveLineRace
                 for (int i = 0; i < count; i++) data[i] *= k;
             }
 
-            var clip = AudioClip.Create("flr_track" + index, count, 1, SampleRate, false);
+            // Срезаем саб-бас ниже 50 Гц: динамик телефона его не тянет,
+            // а бочка с затуханием до 25 Гц только перегружает усилитель.
+            HighPass(data, 50f);
+            peak = 0f;
+            for (int i = 0; i < count; i++) peak = Mathf.Max(peak, Mathf.Abs(data[i]));
+            if (peak > 0.0001f)
+            {
+                float k = 0.85f / peak;
+                for (int i = 0; i < count; i++) data[i] *= k;
+            }
+
+            var clip = AudioClip.Create("flr_track" + index, count, 1, sampleRate, false);
             clip.SetData(data, 0);
             return clip;
+        }
+
+        /// <summary>
+        /// Мягкий однополюсной фильтр высоких частот. Прогоняем буфер дважды:
+        /// первый проход прогревает состояние, поэтому петля стыкуется без щелчка.
+        /// </summary>
+        static void HighPass(float[] data, float cutoff)
+        {
+            float rc = 1f / (2f * Mathf.PI * cutoff);
+            float dt = 1f / sampleRate;
+            float alpha = rc / (rc + dt);
+            float prevIn = 0f;
+            float prevOut = 0f;
+
+            for (int pass = 0; pass < 2; pass++)
+            {
+                for (int i = 0; i < data.Length; i++)
+                {
+                    float x = data[i];
+                    float y = alpha * (prevOut + x - prevIn);
+                    prevIn = x;
+                    prevOut = y;
+                    if (pass == 1) data[i] = y;
+                }
+            }
         }
 
         /// <summary>Добавляет ноту в буфер с заворотом хвоста в начало петли.</summary>
         static void AddNote(float[] data, float startSec, float durSec, float amp, Wave wave)
         {
-            int start = Mathf.RoundToInt(startSec * SampleRate);
-            int n = Mathf.RoundToInt(durSec * SampleRate);
+            int start = Mathf.RoundToInt(startSec * sampleRate);
+            int n = Mathf.RoundToInt(durSec * sampleRate);
             int len = data.Length;
+            int fadeSamples = Mathf.Max(1, Mathf.RoundToInt(0.0015f * sampleRate));
 
             for (int i = 0; i < n; i++)
             {
-                float t = i / (float)SampleRate;
+                float t = i / (float)sampleRate;
                 int idx = (start + i) % len;
-                data[idx] += wave(t) * amp;
+
+                // Мягкие вход и выход снимают щелчки на атаках барабанов
+                // и на стыке нот, не меняя характер звука.
+                float inK = Mathf.Clamp01(i / (float)fadeSamples);
+                float outK = Mathf.Clamp01((n - 1 - i) / (float)fadeSamples);
+                data[idx] += wave(t) * amp * Mathf.Min(inK, outK);
             }
         }
 
         static AudioClip BuildEngine()
         {
             // 55 Гц и 7 Гц укладываются в секунду целое число раз — петля без щелчка.
+            // Саб-бас 27,5 Гц убран: динамик телефона его не воспроизводит,
+            // а только перегружается. Остаются слышимые 55/110/220 Гц.
             return MakeClip("flr_engine", 1f, t =>
             {
                 float phase = 2f * Mathf.PI * 55f * t;
-                float body = Saw(phase) * 0.35f + Tone(110f, t) * 0.3f + Tone(27.5f, t) * 0.25f;
+                float body = Saw(phase) * 0.30f + Tone(110f, t) * 0.34f + Tone(220f, t) * 0.10f;
                 float wobble = 1f + 0.06f * Mathf.Sin(2f * Mathf.PI * 7f * t);
                 return body * wobble * 0.5f;
-            });
+            }, false);
         }
     }
 }
