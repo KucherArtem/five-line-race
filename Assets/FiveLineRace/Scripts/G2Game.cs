@@ -89,6 +89,7 @@ namespace FiveLineRace
 
             SetupCamera();
             G2Audio.Init(gameObject);
+            G2Visuals.WarmupManholes();
 
             WorldScroller2D scroller;
             var world = G2World.Build(out scroller);
@@ -591,7 +592,7 @@ namespace FiveLineRace
             float y = G2.SpawnY + Random.Range(-2.5f, 2.5f);
             go.transform.position = new Vector3(G2Path.XAtY(laneBase, y, Distance), y, 4f);
 
-            G2Visuals.CreateManhole(go.transform, faster ? G2.ManholeFast : G2.ManholeSlow);
+            G2Visuals.CreateManhole(go.transform, faster);
 
             // Люк лежит на асфальте и едет вместе с дорогой, как монета.
             var mover = go.AddComponent<Mover2D>();

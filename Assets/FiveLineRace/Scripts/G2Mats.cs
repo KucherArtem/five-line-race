@@ -52,6 +52,26 @@ namespace FiveLineRace
             return m;
         }
 
+        /// <summary>
+        /// Unlit-материал с текстурой. Цвет оставляем белым, чтобы текстура
+        /// показывалась как нарисована.
+        /// </summary>
+        public static Material MakeTextured(Texture2D texture)
+        {
+            var m = new Material(UnlitShader);
+            m.name = "M2_T_" + texture.name;
+
+            if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", texture);
+            if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", texture);
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", Color.white);
+            else m.color = Color.white;
+
+            if (m.HasProperty("_Cull")) m.SetInt("_Cull", 0);
+
+            m.enableInstancing = true;
+            return m;
+        }
+
         public static void Clear()
         {
             Cache.Clear();
