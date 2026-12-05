@@ -430,10 +430,36 @@ namespace FiveLineRace
             return clip;
         }
 
-        static float Saw(float phase)
+        /// <summary>
+        /// Пила с PolyBLEP-сглаживанием скачка. Обычная пила на 48 кГц даёт
+        /// наложение высоких гармоник — на динамике телефона это слышно
+        /// как песок и треск. Здесь скачок сглажен на длине одного шага.
+        /// cycles — фаза в оборотах (0..1), dt — приращение фазы за сэмпл.
+        /// </summary>
+        static float SawBlep(float cycles, float dt)
         {
-            float p = phase / (2f * Mathf.PI);
-            return 2f * (p - Mathf.Floor(p + 0.5f));
+            cycles -= Mathf.Floor(cycles);
+            float y = 2f * cycles - 1f;
+
+            if (cycles < dt)
+            {
+                float t = cycles / dt;
+                y -= t + t - t * t - 1f;
+            }
+            else if (cycles > 1f - dt)
+            {
+                float t = (cycles - 1f) / dt;
+                y -= t * t + t + t + 1f;
+            }
+
+            return y;
+        }
+
+        /// <summary>Треугольник: гармоники спадают как 1/n², звучит мягче пилы.</summary>
+        static float Triangle(float cycles)
+        {
+            cycles -= Mathf.Floor(cycles);
+            return 4f * Mathf.Abs(cycles - 0.5f) - 1f;
         }
 
         static float Tone(float frequency, float t)
@@ -519,7 +545,7 @@ namespace FiveLineRace
             {
                 float frequency = Mathf.Lerp(90f, 320f, Mathf.Clamp01(t / 0.4f));
                 float env = Mathf.Min(1f, t * 30f) * Mathf.Exp(-2.2f * t);
-                return Saw(2f * Mathf.PI * frequency * t) * env * 0.22f;
+                return SawBlep(frequency * t, frequency / sampleRate) * env * 0.22f;
             });
         }
 
@@ -619,7 +645,7 @@ namespace FiveLineRace
                     {
                         float env = Mathf.Min(1f, t * 320f) * Mathf.Exp(-bassDecay * t);
                         float fade = Mathf.Clamp01((dur - 0.01f - t) / 0.02f);
-                        return (Saw(freq * t) * 0.62f + Tone(freq * 0.5f, t) * 0.34f) * env * fade;
+                        return (SawBlep(freq * t, freq / sampleRate) * 0.62f + Tone(freq * 0.5f, t) * 0.34f) * env * fade;
                     });
                 }
 
@@ -634,7 +660,7 @@ namespace FiveLineRace
                     {
                         float env = Mathf.Min(1f, t * 700f) * Mathf.Exp(-12f * t);
                         float fade = Mathf.Clamp01((dur - 0.01f - t) / 0.02f);
-                        return (Saw(freq * t) * 0.5f + Tone(freq * 2f, t) * 0.22f) * env * fade;
+                        return (SawBlep(freq * t, freq / sampleRate) * 0.5f + Tone(freq * 2f, t) * 0.22f) * env * fade;
                     });
                 }
 
@@ -648,7 +674,7 @@ namespace FiveLineRace
                         float release = Mathf.Clamp01((bar - t) / 0.30f);
                         float drift = 1f + 0.0025f * Mathf.Sin(2f * Mathf.PI * 4.5f * t);
                         return (Tone(freq * drift, t) * 0.55f + Tone(freq * 2f, t) * 0.16f
-                                + Saw(freq * drift * 1.004f) * 0.10f) * attack * release;
+                                + SawBlep(freq * drift * 1.004f * t, freq * 1.004f / sampleRate) * 0.10f) * attack * release;
                     });
                 }
 
@@ -730,9 +756,10 @@ namespace FiveLineRace
                 for (int i = 0; i < count; i++) data[i] *= k;
             }
 
-            // Срезаем саб-бас ниже 50 Гц: динамик телефона его не тянет,
-            // а бочка с затуханием до 25 Гц только перегружает усилитель.
-            HighPass(data, 50f);
+            // Два каскада высоких частот ниже 45 Гц: динамик телефона саб-бас
+            // не тянет, а бочка с затуханием до 25 Гц только перегружает усилитель.
+            HighPass(data, 45f);
+            HighPass(data, 45f);
             peak = 0f;
             for (int i = 0; i < count; i++) peak = Mathf.Max(peak, Mathf.Abs(data[i]));
             if (peak > 0.0001f)
@@ -799,8 +826,7 @@ namespace FiveLineRace
             // а только перегружается. Остаются слышимые 55/110/220 Гц.
             return MakeClip("flr_engine", 1f, t =>
             {
-                float phase = 2f * Mathf.PI * 55f * t;
-                float body = Saw(phase) * 0.30f + Tone(110f, t) * 0.34f + Tone(220f, t) * 0.10f;
+                float body = Triangle(55f * t) * 0.30f + Tone(110f, t) * 0.34f + Tone(220f, t) * 0.10f;
                 float wobble = 1f + 0.06f * Mathf.Sin(2f * Mathf.PI * 7f * t);
                 return body * wobble * 0.5f;
             }, false);
