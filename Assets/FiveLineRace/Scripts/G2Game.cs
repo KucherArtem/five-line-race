@@ -922,7 +922,14 @@ namespace FiveLineRace
             }
 
             if (abilityFx != null) abilityFx.Set(abilityKind, true);
-            G2Audio.Play(abilityKind == AbilityKind.SlowMo ? Sfx.Slow : Sfx.Boost);
+
+            switch (abilityKind)
+            {
+                case AbilityKind.Siren: G2Audio.Play(Sfx.Siren); break;
+                case AbilityKind.SlowMo: G2Audio.Play(Sfx.Slow); break;
+                default: G2Audio.Play(Sfx.Boost); break;
+            }
+
             PushAbilityHud();
         }
 
@@ -1018,8 +1025,8 @@ namespace FiveLineRace
         }
 
         /// <summary>
-        /// Мигалка раздвигает легковые машины и барьеры из полосы игрока.
-        /// Грузовики и фуры остаются на месте — их всё равно нужно объезжать.
+        /// Мигалка раздвигает только легковые машины из полосы игрока.
+        /// Грузовики, фуры и барьеры остаются на месте — их нужно объезжать.
         /// </summary>
         void ClearCorridor()
         {
@@ -1042,7 +1049,9 @@ namespace FiveLineRace
                 float qLocalX = q.x - G2Path.OffsetAtY(q.y, travelled);
                 if (Mathf.Abs(qLocalX - laneX) > 1.15f) continue;
 
-                if (obstacle.kind == ObstacleKind.Truck) continue;
+                // Барьер не сдвигается: мигалка освобождает полосу только
+                // от легковушек. Грузовики и фуры тоже остаются на месте.
+                if (obstacle.kind != ObstacleKind.Car) continue;
 
                 int from = Mathf.RoundToInt(
                     obstacle.baseX / G2.LaneWidth + (G2.LaneCount - 1) * 0.5f);

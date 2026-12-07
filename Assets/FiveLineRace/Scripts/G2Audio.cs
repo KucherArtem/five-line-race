@@ -12,7 +12,8 @@ namespace FiveLineRace
         Boost,
         Slow,
         Life,
-        Start
+        Start,
+        Siren
     }
 
     /// <summary>
@@ -55,6 +56,7 @@ namespace FiveLineRace
         static AudioClip slow;
         static AudioClip life;
         static AudioClip start;
+        static AudioClip siren;
 
         // Плейлист из трёх треков; звучат по кругу с плавным кроссфейдом.
         static AudioClip[] tracks;
@@ -133,6 +135,7 @@ namespace FiveLineRace
             slow = BuildSlow();
             life = BuildLife();
             start = BuildStart();
+            siren = BuildSiren();
 
             engine.clip = BuildEngine();
 
@@ -396,6 +399,7 @@ namespace FiveLineRace
                 case Sfx.Slow: return slow;
                 case Sfx.Life: return life;
                 case Sfx.Start: return start;
+                case Sfx.Siren: return siren;
             }
             return null;
         }
@@ -546,6 +550,27 @@ namespace FiveLineRace
                 float frequency = Mathf.Lerp(90f, 320f, Mathf.Clamp01(t / 0.4f));
                 float env = Mathf.Min(1f, t * 30f) * Mathf.Exp(-2.2f * t);
                 return SawBlep(frequency * t, frequency / sampleRate) * env * 0.22f;
+            });
+        }
+
+        static AudioClip BuildSiren()
+        {
+            // Сирена полиции: плавное «уу-ии» между двумя тонами. Фаза
+            // накапливается вручную, поэтому высота меняется без скачков,
+            // а мягкие вход и выход убирают щелчки на краях.
+            const float duration = 2.4f;
+            const float period = 0.8f;
+            float phase = 0f;
+
+            return MakeClip("flr_siren", duration, t =>
+            {
+                float sweep = 0.5f - 0.5f * Mathf.Cos(2f * Mathf.PI * t / period);
+                float frequency = Mathf.Lerp(650f, 980f, sweep);
+                phase += 2f * Mathf.PI * frequency / sampleRate;
+
+                float tone = Mathf.Sin(phase) * 0.6f + Mathf.Sin(phase * 2f) * 0.16f;
+                float env = Mathf.Min(1f, t * 22f) * Mathf.Clamp01((duration - t) / 0.22f);
+                return tone * env * 0.5f;
             });
         }
 
