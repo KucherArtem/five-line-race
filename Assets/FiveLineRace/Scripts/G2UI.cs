@@ -59,6 +59,20 @@ namespace FiveLineRace
         string nickDraft = string.Empty;
         TouchScreenKeyboard nickKeyboard;
 
+        // --- Кнопка «СПЕЦ» ---
+        RectTransform abilityRoot;
+        Image abilityRing;
+        Image abilityBarFill;
+        GameObject abilityBar;
+        CanvasGroup abilityIconGroup;
+        Transform abilityIcon;
+        Text abilityLabel;
+        AbilityKind abilityKindShown = AbilityKind.None;
+        Color abilityColor = Color.white;
+        bool abilityWanted;
+        static Sprite abilityDiscSprite;
+        static Sprite abilityRingSprite;
+
         const int RecordRows = 8;
         const int RecordColumns = 5;
 
@@ -68,6 +82,7 @@ namespace FiveLineRace
             public System.Action action;
             public Text label;
             public bool swallow;
+            public bool silent;
         }
 
         readonly List<UiButton> buttons = new List<UiButton>();
@@ -131,6 +146,9 @@ namespace FiveLineRace
             // ---------- Экранные кнопки управления (режим «КНОПКИ») ----------
             BuildControlPad(root);
 
+            // ---------- Кнопка спецприёма ----------
+            BuildAbilityButton(root);
+
             // ---------- Меню ----------
             menuPanel = MakePanel(root, "Menu", new Color(0.012f, 0.02f, 0.06f, 0.62f)).gameObject;
             Transform menu = menuPanel.transform;
@@ -152,7 +170,8 @@ namespace FiveLineRace
             MakeText(menu, "Bonuses", "КРАСНЫЙ ЛЮК +5%  ·  ЗЕЛЁНЫЙ -5%", 30, FaintText, center, center,
                 new Vector2(0f, -108f), new Vector2(1000f, 46f));
 
-            menuCarText = MakeText(menu, "Car", "МАШИНА: " + G2Cars.All[G2Cars.Selected].Name, 32, SubText, center, center,
+            menuCarText = MakeText(menu, "Car", "МАШИНА: " + G2Cars.All[G2Cars.Selected].Name +
+                AbilitySuffix(G2Cars.Selected), 32, SubText, center, center,
                 new Vector2(0f, -180f), new Vector2(1000f, 46f));
 
             MakeButton(menu, "CarsButton", "МАШИНЫ", new Vector2(0f, -272f), new Vector2(600f, 120f), OpenCars, 44);
@@ -784,7 +803,7 @@ namespace FiveLineRace
                 {
                     if (button.swallow) return true;
                     if (button.action != null) button.action();
-                    G2Audio.Play(Sfx.Click);
+                    if (!button.silent) G2Audio.Play(Sfx.Click);
                     return true;
                 }
             }
@@ -868,7 +887,7 @@ namespace FiveLineRace
 
             if (carsHint != null)
             {
-                carsHint.text = "ВАШ РЕКОРД: " + best + " М";
+                carsHint.text = "ВАШ РЕКОРД: " + best + " М" + AbilitySuffix(selected);
                 carsHint.color = FaintText;
             }
 
@@ -894,8 +913,16 @@ namespace FiveLineRace
         {
             if (menuCarText != null)
             {
-                menuCarText.text = "МАШИНА: " + G2Cars.All[G2Cars.Selected].Name;
+                int id = G2Cars.Selected;
+                menuCarText.text = "МАШИНА: " + G2Cars.All[id].Name + AbilitySuffix(id);
             }
+        }
+
+        static string AbilitySuffix(int carIndex)
+        {
+            AbilityKind kind = G2Ability.Of(G2Cars.All[carIndex].Kind);
+            if (kind == AbilityKind.None) return string.Empty;
+            return "  ·  СПЕЦ: " + G2Ability.Name(kind);
         }
 
         /// <summary>Покрышки-жизни вертикальной колонкой в правом верхнем углу, под спидометром.</summary>
@@ -1056,9 +1083,9 @@ namespace FiveLineRace
             Sprite arrowSprite = CreateArrowSprite();
 
             MakePadButton(pad, "Left", false, new Vector2(0f, 0f), new Vector2(0f, 0f),
-                new Vector2(64f, 84f), buttonSprite, arrowSprite, () => Input2D.PressLaneButton(-1));
+                new Vector2(36f, 84f), buttonSprite, arrowSprite, () => Input2D.PressLaneButton(-1));
             MakePadButton(pad, "Right", true, new Vector2(1f, 0f), new Vector2(1f, 0f),
-                new Vector2(-64f, 84f), buttonSprite, arrowSprite, () => Input2D.PressLaneButton(1));
+                new Vector2(-36f, 84f), buttonSprite, arrowSprite, () => Input2D.PressLaneButton(1));
 
             controlPad.SetActive(false);
         }
@@ -1097,6 +1124,328 @@ namespace FiveLineRace
                 action();
                 pulse.Pulse();
             });
+        }
+
+        // ---------- Кнопка «СПЕЦ» ----------
+
+        /// <summary>
+        /// Круглая кнопка спецприёма внизу по центру: иконка способности,
+        /// кольцо перезарядки и полоска оставшегося времени действия.
+        /// </summary>
+        void BuildAbilityButton(RectTransform root)
+        {
+            Vector2 center = new Vector2(0.5f, 0.5f);
+
+            RectTransform rt = MakeRect(root, "Ability");
+            rt.anchorMin = new Vector2(0.5f, 0f);
+            rt.anchorMax = new Vector2(0.5f, 0f);
+            rt.pivot = new Vector2(0.5f, 0f);
+            rt.anchoredPosition = new Vector2(0f, 28f);
+            rt.sizeDelta = new Vector2(160f, 160f);
+            abilityRoot = rt;
+
+            var disc = MakeImage(rt, "Disc", Color.white, center, center,
+                Vector2.zero, new Vector2(160f, 160f));
+            disc.sprite = CreatePadSprite();
+            disc.preserveAspect = true;
+
+            var ring = MakeImage(rt, "Cooldown", Color.white, center, center,
+                Vector2.zero, new Vector2(170f, 170f));
+            ring.sprite = CreateAbilityRingSprite();
+            ring.type = Image.Type.Filled;
+            ring.fillMethod = Image.FillMethod.Radial360;
+            ring.fillOrigin = (int)Image.Origin360.Top;
+            ring.fillClockwise = true;
+            ring.fillAmount = 1f;
+            ring.preserveAspect = true;
+            abilityRing = ring;
+
+            var icon = MakeRect(rt, "Icon");
+            icon.anchorMin = center;
+            icon.anchorMax = center;
+            icon.pivot = center;
+            icon.anchoredPosition = new Vector2(0f, 18f);
+            icon.sizeDelta = new Vector2(84f, 84f);
+            abilityIcon = icon;
+            abilityIconGroup = icon.gameObject.AddComponent<CanvasGroup>();
+
+            abilityLabel = MakeText(rt, "Label", "СПЕЦ", 22, Color.white, center, center,
+                new Vector2(0f, -48f), new Vector2(150f, 30f));
+
+            var pulse = rt.gameObject.AddComponent<PadButtonPulse>();
+            pulse.Bind(rt);
+
+            AddHitArea(rt, () =>
+            {
+                ActivateAbilityFromUi();
+                pulse.Pulse();
+            }, false, true);
+
+            // Полоска времени действия над кнопкой.
+            var bar = MakeRect(root, "AbilityBar");
+            bar.anchorMin = new Vector2(0.5f, 0f);
+            bar.anchorMax = new Vector2(0.5f, 0f);
+            bar.pivot = new Vector2(0.5f, 0f);
+            bar.anchoredPosition = new Vector2(0f, 208f);
+            bar.sizeDelta = new Vector2(150f, 10f);
+            abilityBar = bar.gameObject;
+
+            MakeImage(bar, "Bg", new Color(0.02f, 0.04f, 0.08f, 0.85f), center, center,
+                Vector2.zero, new Vector2(150f, 10f));
+
+            var fill = MakeImage(bar, "Fill", Color.white, center, center,
+                Vector2.zero, new Vector2(146f, 6f));
+            fill.type = Image.Type.Filled;
+            fill.fillMethod = Image.FillMethod.Horizontal;
+            fill.fillOrigin = 0;
+            fill.fillAmount = 1f;
+            abilityBarFill = fill;
+
+            abilityBar.SetActive(false);
+            rt.gameObject.SetActive(false);
+        }
+
+        /// <summary>Иконка способности: несколько простых фигур из прямоугольников и кругов.</summary>
+        void BuildAbilityIcon(AbilityKind kind)
+        {
+            if (abilityIcon == null) return;
+
+            for (int i = abilityIcon.childCount - 1; i >= 0; i--)
+            {
+                Transform child = abilityIcon.GetChild(i);
+                child.gameObject.SetActive(false);
+                Destroy(child.gameObject);
+            }
+
+            Color c = G2Ability.Color(kind);
+
+            switch (kind)
+            {
+                case AbilityKind.Siren:
+                    IconDisc("Red", new Color(1f, 0.16f, 0.22f), -18f, 8f, 28f);
+                    IconDisc("Blue", new Color(0.16f, 0.45f, 1f), 18f, 8f, 28f);
+                    IconPart("Base", new Color(0.58f, 0.66f, 0.8f), 0f, -20f, 58f, 9f);
+                    break;
+
+                case AbilityKind.Nitro:
+                {
+                    Color outer = new Color(1f, 0.52f, 0.12f);
+                    Color inner = new Color(1f, 0.93f, 0.5f);
+                    IconPart("F1", outer, 0f, -26f, 58f, 12f);
+                    IconPart("F2", outer, 0f, -14f, 44f, 12f);
+                    IconPart("F3", outer, 0f, -2f, 28f, 12f);
+                    IconPart("F4", outer, 0f, 10f, 14f, 12f);
+                    IconPart("Core", inner, 0f, -8f, 10f, 34f);
+                    break;
+                }
+
+                case AbilityKind.Jump:
+                    IconPart("Stem", c, 0f, 0f, 12f, 44f);
+                    IconPart("ArmL", c, -12f, 20f, 10f, 30f, -45f);
+                    IconPart("ArmR", c, 12f, 20f, 10f, 30f, 45f);
+                    IconPart("Ground", new Color(0.5f, 0.8f, 0.55f), 0f, -30f, 56f, 7f);
+                    break;
+
+                case AbilityKind.Split:
+                {
+                    Color lane = new Color(0.72f, 0.8f, 0.92f);
+                    IconPart("LaneL", lane, -22f, 0f, 8f, 76f);
+                    IconPart("LaneR", lane, 22f, 0f, 8f, 76f);
+                    IconPart("Body", c, 0f, 0f, 12f, 40f);
+                    IconDisc("WheelTop", c, 0f, 24f, 14f);
+                    IconDisc("WheelBottom", c, 0f, -24f, 14f);
+                    break;
+                }
+
+                case AbilityKind.SlowMo:
+                    IconDisc("Dial", c, 0f, 2f, 78f);
+                    IconDisc("Hole", new Color(0.04f, 0.09f, 0.16f), 0f, 2f, 64f);
+                    IconPart("HandV", c, 0f, 12f, 6f, 24f);
+                    IconPart("HandH", c, 9f, 2f, 18f, 6f);
+                    break;
+
+                case AbilityKind.Shield:
+                {
+                    Color dark = new Color(0.16f, 0.32f, 0.55f);
+                    IconDisc("Body", dark, 0f, 2f, 50f);
+                    IconPart("Top", c, 0f, 26f, 58f, 10f);
+                    IconPart("Left", c, -24f, 8f, 10f, 38f, 8f);
+                    IconPart("Right", c, 24f, 8f, 10f, 38f, -8f);
+                    IconPart("BottomL", c, -11f, -23f, 10f, 34f, 35f);
+                    IconPart("BottomR", c, 11f, -23f, 10f, 34f, -35f);
+                    break;
+                }
+
+                case AbilityKind.Ram:
+                    IconPart("Stem", c, 0f, 0f, 14f, 48f);
+                    IconPart("ArmL", c, -13f, 22f, 11f, 32f, -45f);
+                    IconPart("ArmR", c, 13f, 22f, 11f, 32f, 45f);
+                    IconPart("Bumper", new Color(1f, 0.76f, 0.35f), 0f, -28f, 64f, 8f);
+                    break;
+
+                default:
+                    IconPart("Dash", new Color(0.55f, 0.62f, 0.75f), 0f, 0f, 48f, 8f);
+                    break;
+            }
+        }
+
+        void IconPart(string name, Color color, float x, float y, float w, float h, float angle = 0f)
+        {
+            Vector2 center = new Vector2(0.5f, 0.5f);
+            var image = MakeImage(abilityIcon, name, color, center, center,
+                new Vector2(x, y), new Vector2(w, h));
+            if (angle != 0f) image.rectTransform.localRotation = Quaternion.Euler(0f, 0f, angle);
+        }
+
+        void IconDisc(string name, Color color, float x, float y, float size)
+        {
+            Vector2 center = new Vector2(0.5f, 0.5f);
+            var image = MakeImage(abilityIcon, name, color, center, center,
+                new Vector2(x, y), new Vector2(size, size));
+            image.sprite = CreateAbilityDiscSprite();
+            image.preserveAspect = true;
+        }
+
+        public void SetAbilityKind(AbilityKind kind)
+        {
+            abilityKindShown = kind;
+            abilityColor = G2Ability.Color(kind);
+            if (abilityRing != null) abilityRing.color = abilityColor;
+            if (abilityBarFill != null) abilityBarFill.color = abilityColor;
+            BuildAbilityIcon(kind);
+            RefreshAbilityVisibility();
+        }
+
+        /// <summary>Показывает кнопку только в заезде; у «НЕОНА» способности нет.</summary>
+        public void ShowAbility(bool show)
+        {
+            abilityWanted = show;
+            RefreshAbilityVisibility();
+        }
+
+        void RefreshAbilityVisibility()
+        {
+            if (abilityRoot == null) return;
+
+            bool visible = abilityWanted && abilityKindShown != AbilityKind.None;
+            abilityRoot.gameObject.SetActive(visible);
+            if (!visible && abilityBar != null) abilityBar.SetActive(false);
+        }
+
+        void ActivateAbilityFromUi()
+        {
+            if (Game2Manager.Instance != null) Game2Manager.Instance.ActivateAbility();
+        }
+
+        /// <summary>Обновляет кольцо перезарядки, иконку и полоску времени.</summary>
+        public void SetAbility(AbilityKind kind, bool active, float left, float total,
+            float cooldownLeft, float cooldownTotal)
+        {
+            if (abilityRoot == null) return;
+            if (kind != abilityKindShown) SetAbilityKind(kind);
+
+            bool ready = kind != AbilityKind.None && !active && cooldownLeft <= 0.0001f;
+
+            if (abilityIconGroup != null)
+            {
+                abilityIconGroup.alpha = ready || active ? 1f : 0.4f;
+            }
+
+            if (abilityLabel != null)
+            {
+                abilityLabel.color = ready || active
+                    ? Color.white
+                    : new Color(1f, 1f, 1f, 0.5f);
+            }
+
+            if (abilityRing != null)
+            {
+                abilityRing.fillAmount = active || ready
+                    ? 1f
+                    : Mathf.Clamp01(cooldownTotal > 0.0001f
+                        ? 1f - cooldownLeft / cooldownTotal
+                        : 1f);
+
+                float alpha = active || ready ? 1f : 0.55f;
+                abilityRing.color = new Color(abilityColor.r, abilityColor.g,
+                    abilityColor.b, alpha);
+            }
+
+            if (abilityBar != null)
+            {
+                abilityBar.SetActive(active);
+                if (active && abilityBarFill != null)
+                {
+                    abilityBarFill.fillAmount = total > 0.0001f
+                        ? Mathf.Clamp01(left / total)
+                        : 0f;
+                }
+            }
+        }
+
+        /// <summary>Белый круг с мягким краем для иконок способностей.</summary>
+        static Sprite CreateAbilityDiscSprite()
+        {
+            if (abilityDiscSprite != null) return abilityDiscSprite;
+
+            const int size = 96;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Bilinear;
+            tex.wrapMode = TextureWrapMode.Clamp;
+            var px = new Color[size * size];
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float u = (x + 0.5f) / size * 2f - 1f;
+                    float v = (y + 0.5f) / size * 2f - 1f;
+                    float r = Mathf.Sqrt(u * u + v * v);
+
+                    float a = Mathf.Clamp01((1f - r) * size * 0.5f);
+                    px[y * size + x] = new Color(1f, 1f, 1f, a);
+                }
+            }
+
+            tex.SetPixels(px);
+            tex.Apply();
+
+            abilityDiscSprite = Sprite.Create(tex, new Rect(0f, 0f, size, size),
+                new Vector2(0.5f, 0.5f), 100f);
+            return abilityDiscSprite;
+        }
+
+        /// <summary>Тонкое кольцо перезарядки, заливается по кругу.</summary>
+        static Sprite CreateAbilityRingSprite()
+        {
+            if (abilityRingSprite != null) return abilityRingSprite;
+
+            const int size = 256;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Bilinear;
+            tex.wrapMode = TextureWrapMode.Clamp;
+            var px = new Color[size * size];
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float u = (x + 0.5f) / size * 2f - 1f;
+                    float v = (y + 0.5f) / size * 2f - 1f;
+                    float r = Mathf.Sqrt(u * u + v * v);
+
+                    float inner = Mathf.Clamp01((r - 0.86f) * size * 0.5f);
+                    float outer = Mathf.Clamp01((1f - r) * size * 0.5f);
+                    px[y * size + x] = new Color(1f, 1f, 1f, Mathf.Min(inner, outer));
+                }
+            }
+
+            tex.SetPixels(px);
+            tex.Apply();
+
+            abilityRingSprite = Sprite.Create(tex, new Rect(0f, 0f, size, size),
+                new Vector2(0.5f, 0.5f), 100f);
+            return abilityRingSprite;
         }
 
         /// <summary>Круглая кнопка руля: тёмный диск, кольцо и свечение.</summary>
@@ -1617,7 +1966,7 @@ namespace FiveLineRace
 
         void AddHitArea(RectTransform rect, System.Action action)
         {
-            AddHitArea(rect, action, false);
+            AddHitArea(rect, action, false, false);
         }
 
         /// <summary>
@@ -1626,7 +1975,12 @@ namespace FiveLineRace
         /// </summary>
         void AddHitArea(RectTransform rect, System.Action action, bool swallow)
         {
-            buttons.Add(new UiButton { rect = rect, action = action, swallow = swallow });
+            AddHitArea(rect, action, swallow, false);
+        }
+
+        void AddHitArea(RectTransform rect, System.Action action, bool swallow, bool silent)
+        {
+            buttons.Add(new UiButton { rect = rect, action = action, swallow = swallow, silent = silent });
         }
 
         /// <summary>Панель перехватывает нажатия по пустым местам, чтобы они не доходили до меню.</summary>

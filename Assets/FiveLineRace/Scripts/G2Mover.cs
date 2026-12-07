@@ -2,6 +2,14 @@ using UnityEngine;
 
 namespace FiveLineRace
 {
+    /// <summary>Тип препятствия: от него зависят прыжок, таран и мигалка.</summary>
+    public enum ObstacleKind
+    {
+        Barrier,
+        Car,
+        Truck
+    }
+
     /// <summary>
     /// Движение препятствий и монет сверху вниз.
     /// relativeSpeed: 1 — объект стоит на месте, меньше 1 — «едет» в ту же сторону.
@@ -10,6 +18,7 @@ namespace FiveLineRace
     {
         public float relativeSpeed = 1f;
         public bool spin;
+        public ObstacleKind kind = ObstacleKind.Car;
 
         // Базовая X полосы: мировая X зависит от поворота трассы.
         public float baseX;

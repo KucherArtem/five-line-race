@@ -25,6 +25,9 @@ namespace FiveLineRace
         /// <summary>Горизонтальный свайп за кадр: -1 влево, 1 вправо, 0 — нет.</summary>
         public static int SwipeX { get; private set; }
 
+        /// <summary>Вертикальный свайп за кадр: -1 вниз, 1 вверх, 0 — нет.</summary>
+        public static int SwipeY { get; private set; }
+
         /// <summary>Шаг полосы, накопленный наклоном или экранной кнопкой.</summary>
         static int pendingStep;
 
@@ -95,6 +98,12 @@ namespace FiveLineRace
             get { return KeyDown(KeyCode.Escape); }
         }
 
+        /// <summary>Клавиша спецприёма на Windows (E) — для тестов и игры с клавиатуры.</summary>
+        public static bool AbilityPressed
+        {
+            get { return KeyDown(KeyCode.E); }
+        }
+
         static Vector2 pressPos;
         static Vector2 lastPos;
         static bool tracking;
@@ -137,6 +146,7 @@ namespace FiveLineRace
                 case KeyCode.RightArrow: return kb.rightArrowKey.wasPressedThisFrame;
                 case KeyCode.A: return kb.aKey.wasPressedThisFrame;
                 case KeyCode.D: return kb.dKey.wasPressedThisFrame;
+                case KeyCode.E: return kb.eKey.wasPressedThisFrame;
             }
             return false;
 #else
@@ -154,6 +164,7 @@ namespace FiveLineRace
         static void Tick()
         {
             SwipeX = 0;
+            SwipeY = 0;
 
 #if ENABLE_INPUT_SYSTEM
             HookTextInput();
@@ -243,6 +254,10 @@ namespace FiveLineRace
                 if (Mathf.Abs(d.x) > minDistance && Mathf.Abs(d.x) > Mathf.Abs(d.y) * 0.8f)
                 {
                     SwipeX = d.x > 0f ? 1 : -1;
+                }
+                else if (Mathf.Abs(d.y) > minDistance && Mathf.Abs(d.y) > Mathf.Abs(d.x) * 1.2f)
+                {
+                    SwipeY = d.y > 0f ? 1 : -1;
                 }
 
                 tracking = false;

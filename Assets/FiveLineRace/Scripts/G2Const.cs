@@ -17,7 +17,7 @@ namespace FiveLineRace
         public const float OrthoSize = 10.6f;
 
         // --- Вертикальные границы ---
-        public const float PlayerY = -7f;
+        public const float PlayerY = -6f;
         public const float SpawnY = 12.5f;
         public const float DespawnY = -13f;
 

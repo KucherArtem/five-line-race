@@ -54,6 +54,16 @@ namespace FiveLineRace
         int crashRecordId;
         bool pressConsumed;
 
+        // --- Способность текущей машины ---
+        AbilityKind abilityKind;
+        AbilityFx2D abilityFx;
+        bool abilityOn;
+        float abilityLeft;
+        float abilityTotal;
+        float cooldownLeft;
+        float cooldownTotal;
+        int airLaneChanges;
+
         /// <summary>
         /// Страховка: если в открытой сцене нет Game2Manager, игра всё равно запустится.
         /// </summary>
@@ -101,11 +111,17 @@ namespace FiveLineRace
             car = carRoot.AddComponent<PlayerCar2D>();
             car.Init(visual.transform);
 
+            abilityKind = G2Ability.Of(G2Cars.All[carId].Kind);
+            cooldownTotal = G2Ability.Cooldown(abilityKind);
+            abilityFx = carRoot.AddComponent<AbilityFx2D>();
+            abilityFx.Bind(visual.transform, G2Cars.All[carId]);
+
             // В меню машину не показываем: на экране только трасса и заголовок.
             carVisual = visual;
             carVisual.SetActive(false);
 
             ui = UIManager2D.Create();
+            ui.SetAbilityKind(abilityKind);
             ui.SetHud(0, Best, 0, 0f);
             ui.SetLives(G2.StartLives);
             ui.ShowLives(false);
@@ -169,10 +185,27 @@ namespace FiveLineRace
             else if (State == Game2State.Playing)
             {
                 float dt = Time.deltaTime;
+                TickAbility(Time.unscaledDeltaTime);
+
+                // Жесты способностей: «вверх» для квадро и тап по бокам для мотоцикла.
+                if (Input2D.AbilityPressed) ActivateAbility();
+                if (abilityKind == AbilityKind.Jump && Input2D.SwipeY > 0) ActivateAbility();
+
+                // «Междурядье» включается коротким тапом по левой или правой части
+                // экрана. Ждём отпускания и проверяем, что это не свайп: иначе
+                // каждое перестроение сначала включало бы, а потом отменяло режим.
+                if (abilityKind == AbilityKind.Split && Input2D.Released && !pointerOnButton &&
+                    Input2D.SwipeX == 0 && Input2D.SwipeY == 0 && IsSideTap(Input2D.Position))
+                {
+                    ActivateAbility();
+                }
 
                 baseSpeed = Mathf.MoveTowards(baseSpeed, G2.MaxSpeed, G2.Acceleration * dt);
                 speedMul = Mathf.MoveTowards(speedMul, 1f, G2.SpeedMulReturn * dt);
-                Speed = baseSpeed * speedMul;
+
+                // Нитро спорткара: +35% к скорости на время действия.
+                float nitro = abilityOn && abilityKind == AbilityKind.Nitro ? G2Ability.NitroBoost : 1f;
+                Speed = baseSpeed * speedMul * nitro;
                 Distance += Speed * dt;
                 G2Audio.SetEngine(Mathf.InverseLerp(G2.StartSpeed, G2.MaxSpeed, Speed), true);
 
@@ -197,6 +230,7 @@ namespace FiveLineRace
 
                 CheckHits();
                 ui.SetHud(Score, Best, Coins, Speed);
+                PushAbilityHud();
             }
             else if (State == Game2State.Paused)
             {
@@ -254,6 +288,9 @@ namespace FiveLineRace
         {
             if (State != Game2State.Playing) return;
 
+            // Способность сбрасывается: эффект выключается, кулдаун не тикает.
+            ResetAbilityState();
+
             State = Game2State.Crashed;
             crashTime = Time.unscaledTime;
 
@@ -272,6 +309,7 @@ namespace FiveLineRace
             ui.ShowHud(false);
             ui.ShowControlPad(false);
             ui.ShowPauseButton(false);
+            ui.ShowAbility(false);
 
             StartCoroutine(SlowMotion());
             StartCoroutine(ShowCrashLater());
@@ -306,6 +344,7 @@ namespace FiveLineRace
 
             ClearSpawned();
             Input2D.ResetTilt();
+            ResetAbilityState();
 
             if (carVisual != null) carVisual.SetActive(true);
 
@@ -331,6 +370,8 @@ namespace FiveLineRace
             ui.ShowLives(true);
             ui.ShowControlPad(true);
             ui.ShowPauseButton(true);
+            ui.ShowAbility(true);
+            PushAbilityHud();
 
             G2Audio.Play(Sfx.Start);
             G2Audio.SetEngine(0f, true);
@@ -354,6 +395,7 @@ namespace FiveLineRace
             ui.ShowPauseButton(false);
             ui.ShowHud(false);
             ui.ShowLives(false);
+            ui.ShowAbility(false);
             ui.ShowPause(true, Score, Best);
         }
 
@@ -363,13 +405,17 @@ namespace FiveLineRace
             if (State != Game2State.Paused) return;
 
             State = Game2State.Playing;
-            Time.timeScale = 1f;
+            Time.timeScale = abilityOn && abilityKind == AbilityKind.SlowMo
+                ? G2Ability.SlowScale
+                : 1f;
 
             ui.ShowPause(false, 0, Best);
             ui.ShowHud(true);
             ui.ShowLives(true);
             ui.ShowControlPad(true);
             ui.ShowPauseButton(true);
+            ui.ShowAbility(true);
+            PushAbilityHud();
             inputUnlockTime = Time.unscaledTime + 0.25f;
         }
 
@@ -384,6 +430,7 @@ namespace FiveLineRace
 
             ClearSpawned();
             Input2D.ResetTilt();
+            ResetAbilityState();
 
             if (carVisual != null) carVisual.SetActive(false);
             car.ResetToCenter();
@@ -406,6 +453,7 @@ namespace FiveLineRace
             ui.ShowLives(false);
             ui.ShowControlPad(false);
             ui.ShowPauseButton(false);
+            ui.ShowAbility(false);
             ui.SetHud(0, Best, 0, 0f);
             ui.ShowMenu(true);
 
@@ -442,6 +490,16 @@ namespace FiveLineRace
             GameObject visual = G2Visuals.CreatePlayer(car.transform, G2Cars.All[id]);
             carVisual = visual;
             car.Init(visual.transform);
+
+            abilityKind = G2Ability.Of(G2Cars.All[id].Kind);
+            if (abilityFx != null) abilityFx.Bind(visual.transform, G2Cars.All[id]);
+            ResetAbilityState();
+            if (ui != null)
+            {
+                ui.SetAbilityKind(abilityKind);
+                PushAbilityHud();
+            }
+
             carVisual.SetActive(State == Game2State.Playing);
         }
 
@@ -535,6 +593,7 @@ namespace FiveLineRace
             {
                 G2Visuals.CreateBarrier(go.transform);
                 mover.relativeSpeed = 1f;
+                mover.kind = ObstacleKind.Barrier;
                 mover.halfX = 0.74f;
                 mover.halfY = 0.36f;
             }
@@ -543,6 +602,7 @@ namespace FiveLineRace
                 Color color = G2.TrafficColors[Random.Range(0, G2.TrafficColors.Length)];
                 G2Visuals.CreateTruck(go.transform, color);
                 mover.relativeSpeed = 0.55f;
+                mover.kind = ObstacleKind.Truck;
                 mover.halfX = 0.68f;
                 mover.halfY = 1.95f;
             }
@@ -551,6 +611,7 @@ namespace FiveLineRace
                 Color color = G2.TrafficColors[Random.Range(0, G2.TrafficColors.Length)];
                 G2Visuals.CreateTrafficCar(go.transform, color);
                 mover.relativeSpeed = 0.75f;
+                mover.kind = ObstacleKind.Car;
                 mover.halfX = 0.5f;
                 mover.halfY = 1.15f;
             }
@@ -607,6 +668,9 @@ namespace FiveLineRace
 
         void CheckHits()
         {
+            // «Междурядье»: мотоцикл не задевает вообще ничего и ничего не собирает.
+            if (SplitActive) return;
+
             Vector3 p = car.transform.position;
             float travelled = Distance;
             CarSkin skin = G2Cars.All[carId];
@@ -616,10 +680,15 @@ namespace FiveLineRace
             float carLocalX = p.x - G2Path.OffsetAtY(p.y, travelled);
 
             // Столкновения с трафиком: теряем жизнь, но заезд продолжается.
-            for (int i = 0; i < obstacles.Count; i++)
+            // С конца списка — чтобы безопасно убирать снесённые препятствия.
+            for (int i = obstacles.Count - 1; i >= 0; i--)
             {
                 var obstacle = obstacles[i];
-                if (obstacle == null) continue;
+                if (obstacle == null)
+                {
+                    obstacles.RemoveAt(i);
+                    continue;
+                }
 
                 Vector3 q = obstacle.transform.position;
                 float qLocalX = q.x - G2Path.OffsetAtY(q.y, travelled);
@@ -627,29 +696,59 @@ namespace FiveLineRace
                 if (Mathf.Abs(q.y - p.y) < skin.HalfY + obstacle.halfY &&
                     Mathf.Abs(qLocalX - carLocalX) < skin.HalfX + obstacle.halfX)
                 {
+                    if (RamActive)
+                    {
+                        if (obstacle.kind == ObstacleKind.Truck)
+                        {
+                            // Грузовик и фура непреодолимы: жизнь и конец тарана.
+                            EndAbility(true);
+                            HitObstacle(obstacle);
+                        }
+                        else
+                        {
+                            RamThrough(obstacle);
+                        }
+                        break;
+                    }
+
+                    if (ShieldActive)
+                    {
+                        AbsorbHit(obstacle);
+                        break;
+                    }
+
+                    // Прыжок перепрыгивает барьеры и легковушки, но не грузовики.
+                    if (Airborne && obstacle.kind != ObstacleKind.Truck) continue;
+
                     HitObstacle(obstacle);
                     break;
                 }
             }
 
+            if (State != Game2State.Playing) return;
+
             // Люки: красный прибавляет скорость, зелёный отнимает.
-            for (int i = manholes.Count - 1; i >= 0; i--)
+            // В прыжке машина над дорогой и крышки не срабатывают.
+            if (!Airborne)
             {
-                var manhole = manholes[i];
-                if (manhole == null)
+                for (int i = manholes.Count - 1; i >= 0; i--)
                 {
-                    manholes.RemoveAt(i);
-                    continue;
-                }
+                    var manhole = manholes[i];
+                    if (manhole == null)
+                    {
+                        manholes.RemoveAt(i);
+                        continue;
+                    }
 
-                Vector3 q = manhole.transform.position;
-                float qLocalX = q.x - G2Path.OffsetAtY(q.y, travelled);
+                    Vector3 q = manhole.transform.position;
+                    float qLocalX = q.x - G2Path.OffsetAtY(q.y, travelled);
 
-                if (Mathf.Abs(q.y - p.y) < 1.05f && Mathf.Abs(qLocalX - carLocalX) < 0.95f)
-                {
-                    ApplySpeedChange(manhole.faster);
-                    Destroy(manhole.gameObject);
-                    manholes.RemoveAt(i);
+                    if (Mathf.Abs(q.y - p.y) < 1.05f && Mathf.Abs(qLocalX - carLocalX) < 0.95f)
+                    {
+                        ApplySpeedChange(manhole.faster);
+                        Destroy(manhole.gameObject);
+                        manholes.RemoveAt(i);
+                    }
                 }
             }
 
@@ -676,6 +775,31 @@ namespace FiveLineRace
             }
         }
 
+        void RemoveObstacle(Mover2D obstacle)
+        {
+            obstacles.Remove(obstacle);
+            if (obstacle != null) Destroy(obstacle.gameObject);
+        }
+
+        /// <summary>Таран сносит легковушку или барьер без потери жизни.</summary>
+        void RamThrough(Mover2D obstacle)
+        {
+            RemoveObstacle(obstacle);
+            if (shake != null) shake.Shake(0.14f, 0.1f);
+            G2Audio.Play(Sfx.Hit);
+        }
+
+        /// <summary>Броня грузовика поглощает один удар: жизнь не отнимается.</summary>
+        void AbsorbHit(Mover2D obstacle)
+        {
+            RemoveObstacle(obstacle);
+            invulnerableUntil = Time.time + 0.4f;
+            if (shake != null) shake.Shake(0.2f, 0.16f);
+            G2Audio.Play(Sfx.Hit);
+            EndAbility(true);
+            StartCoroutine(BlinkCar(0.4f));
+        }
+
         /// <summary>Удар о препятствие: минус жизнь, короткая неуязвимость и мигание.</summary>
         void HitObstacle(Mover2D obstacle)
         {
@@ -683,8 +807,7 @@ namespace FiveLineRace
             if (Time.time < invulnerableUntil) return;
 
             // Убираем препятствие, чтобы не таранить его повторно.
-            obstacles.Remove(obstacle);
-            if (obstacle != null) Destroy(obstacle.gameObject);
+            RemoveObstacle(obstacle);
 
             Lives--;
             ui.SetLives(Lives);
@@ -721,10 +844,250 @@ namespace FiveLineRace
             float factor = faster ? 1f + G2.ManholeSpeedStep : 1f - G2.ManholeSpeedStep;
 
             speedMul = Mathf.Clamp(speedMul * factor, G2.SpeedMulMin, G2.SpeedMulMax);
-            Speed = baseSpeed * speedMul;
+
+            float nitro = abilityOn && abilityKind == AbilityKind.Nitro ? G2Ability.NitroBoost : 1f;
+            Speed = baseSpeed * speedMul * nitro;
 
             G2Audio.Play(faster ? Sfx.Boost : Sfx.Slow);
             ui.PulseSpeed(faster);
+        }
+
+        // ---------- Способности ----------
+
+        public AbilityKind Ability { get { return abilityKind; } }
+
+        public bool SplitActive
+        {
+            get { return abilityOn && abilityKind == AbilityKind.Split; }
+        }
+
+        public bool RamActive
+        {
+            get { return abilityOn && abilityKind == AbilityKind.Ram; }
+        }
+
+        public bool ShieldActive
+        {
+            get { return abilityOn && abilityKind == AbilityKind.Shield; }
+        }
+
+        public bool Airborne
+        {
+            get { return abilityOn && abilityKind == AbilityKind.Jump; }
+        }
+
+        public bool CanAirLaneChange
+        {
+            get { return Airborne && airLaneChanges < 1; }
+        }
+
+        public bool AbilityReady
+        {
+            get { return abilityKind != AbilityKind.None && !abilityOn && cooldownLeft <= 0.0001f; }
+        }
+
+        /// <summary>Высота «прыжка» от 0 до 1 — для масштаба машины.</summary>
+        public float JumpAmount
+        {
+            get
+            {
+                if (!Airborne) return 0f;
+                float k = abilityTotal > 0.0001f ? 1f - abilityLeft / abilityTotal : 0f;
+                return Mathf.Sin(Mathf.Clamp01(k) * Mathf.PI);
+            }
+        }
+
+        /// <summary>Включает спецприём кнопкой «СПЕЦ», свайпом вверх или тапом по бокам.</summary>
+        public void ActivateAbility()
+        {
+            if (State != Game2State.Playing) return;
+            if (abilityKind == AbilityKind.None) return;
+            if (abilityOn || cooldownLeft > 0.0001f) return;
+
+            abilityOn = true;
+            abilityTotal = G2Ability.Duration(abilityKind);
+            abilityLeft = abilityTotal;
+            airLaneChanges = 0;
+
+            switch (abilityKind)
+            {
+                case AbilityKind.Siren:
+                    // Мигалка расчищает полосу только в момент включения.
+                    ClearCorridor();
+                    break;
+
+                case AbilityKind.SlowMo:
+                    Time.timeScale = G2Ability.SlowScale;
+                    break;
+            }
+
+            if (abilityFx != null) abilityFx.Set(abilityKind, true);
+            G2Audio.Play(abilityKind == AbilityKind.SlowMo ? Sfx.Slow : Sfx.Boost);
+            PushAbilityHud();
+        }
+
+        /// <summary>Свайп в сторону отменяет «междурядье» и запускает кулдаун.</summary>
+        public void CancelSplit()
+        {
+            if (SplitActive) EndAbility(true);
+        }
+
+        public void UseAirLaneChange()
+        {
+            if (Airborne) airLaneChanges++;
+        }
+
+        void TickAbility(float dt)
+        {
+            if (abilityOn)
+            {
+                abilityLeft -= dt;
+                if (abilityLeft > 0f) return;
+
+                abilityLeft = 0f;
+                abilityOn = false;
+                airLaneChanges = 0;
+                if (abilityFx != null) abilityFx.Set(abilityKind, false);
+                if (abilityKind == AbilityKind.SlowMo && State == Game2State.Playing)
+                {
+                    Time.timeScale = 1f;
+                }
+
+                cooldownTotal = G2Ability.Cooldown(abilityKind);
+                cooldownLeft = cooldownTotal;
+            }
+            else if (cooldownLeft > 0f)
+            {
+                cooldownLeft = Mathf.Max(0f, cooldownLeft - dt);
+            }
+        }
+
+        void EndAbility(bool startCooldown)
+        {
+            bool wasActive = abilityOn;
+
+            abilityOn = false;
+            abilityLeft = 0f;
+            airLaneChanges = 0;
+            if (abilityFx != null) abilityFx.Set(abilityKind, false);
+
+            if (wasActive && abilityKind == AbilityKind.SlowMo && State == Game2State.Playing)
+            {
+                Time.timeScale = 1f;
+            }
+
+            if (startCooldown && wasActive)
+            {
+                cooldownTotal = G2Ability.Cooldown(abilityKind);
+                cooldownLeft = cooldownTotal;
+            }
+
+            PushAbilityHud();
+        }
+
+        /// <summary>Сброс без кулдауна: старт заезда, выход в меню и авария.</summary>
+        void ResetAbilityState()
+        {
+            abilityOn = false;
+            abilityLeft = 0f;
+            abilityTotal = 0f;
+            airLaneChanges = 0;
+            cooldownLeft = 0f;
+            cooldownTotal = G2Ability.Cooldown(abilityKind);
+
+            if (abilityFx != null) abilityFx.Set(abilityKind, false);
+            if (State == Game2State.Playing) Time.timeScale = 1f;
+
+            PushAbilityHud();
+        }
+
+        void PushAbilityHud()
+        {
+            if (ui == null) return;
+            ui.SetAbility(abilityKind, abilityOn, abilityLeft, abilityTotal,
+                cooldownLeft, cooldownTotal);
+        }
+
+        static bool IsSideTap(Vector2 point)
+        {
+            float w = Mathf.Max(1f, Screen.width);
+            float h = Mathf.Max(1f, Screen.height);
+
+            if (point.y > h * 0.6f) return false;
+            return point.x < w * 0.34f || point.x > w * 0.66f;
+        }
+
+        /// <summary>
+        /// Мигалка раздвигает легковые машины и барьеры из полосы игрока.
+        /// Грузовики и фуры остаются на месте — их всё равно нужно объезжать.
+        /// </summary>
+        void ClearCorridor()
+        {
+            Vector3 p = car.transform.position;
+            float travelled = Distance;
+            float laneX = p.x - G2Path.OffsetAtY(p.y, travelled);
+
+            for (int i = obstacles.Count - 1; i >= 0; i--)
+            {
+                var obstacle = obstacles[i];
+                if (obstacle == null)
+                {
+                    obstacles.RemoveAt(i);
+                    continue;
+                }
+
+                Vector3 q = obstacle.transform.position;
+                if (q.y < p.y - 1f) continue;
+
+                float qLocalX = q.x - G2Path.OffsetAtY(q.y, travelled);
+                if (Mathf.Abs(qLocalX - laneX) > 1.15f) continue;
+
+                if (obstacle.kind == ObstacleKind.Truck) continue;
+
+                int from = Mathf.RoundToInt(
+                    obstacle.baseX / G2.LaneWidth + (G2.LaneCount - 1) * 0.5f);
+                int target = FindFreeLane(from, q.y, obstacle);
+
+                if (target < 0)
+                {
+                    RemoveObstacle(obstacle);
+                    continue;
+                }
+
+                obstacle.baseX = G2.LaneX(target);
+                obstacle.transform.position = new Vector3(
+                    G2Path.XAtY(obstacle.baseX, q.y, travelled), q.y, q.z);
+            }
+        }
+
+        int FindFreeLane(int from, float y, Mover2D ignore)
+        {
+            for (int step = 1; step < G2.LaneCount; step++)
+            {
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    int lane = from + step * side;
+                    if (lane < 0 || lane >= G2.LaneCount) continue;
+                    if (LaneFree(lane, y, ignore)) return lane;
+                }
+            }
+
+            return -1;
+        }
+
+        bool LaneFree(int lane, float y, Mover2D ignore)
+        {
+            float laneX = G2.LaneX(lane);
+
+            for (int i = 0; i < obstacles.Count; i++)
+            {
+                Mover2D other = obstacles[i];
+                if (other == null || other == ignore) continue;
+                if (Mathf.Abs(other.baseX - laneX) > 0.2f) continue;
+                if (Mathf.Abs(other.transform.position.y - y) < 3.2f) return false;
+            }
+
+            return true;
         }
     }
 }
