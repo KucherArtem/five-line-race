@@ -13,7 +13,13 @@ namespace FiveLineRace
         Slow,
         Life,
         Start,
-        Siren
+        Siren,
+        Nitro,
+        Jump,
+        Split,
+        TimeWarp,
+        Shield,
+        Ram
     }
 
     /// <summary>
@@ -57,6 +63,12 @@ namespace FiveLineRace
         static AudioClip life;
         static AudioClip start;
         static AudioClip siren;
+        static AudioClip nitro;
+        static AudioClip jump;
+        static AudioClip split;
+        static AudioClip timeWarp;
+        static AudioClip shield;
+        static AudioClip ram;
 
         // Плейлист из трёх треков; звучат по кругу с плавным кроссфейдом.
         static AudioClip[] tracks;
@@ -136,6 +148,12 @@ namespace FiveLineRace
             life = BuildLife();
             start = BuildStart();
             siren = BuildSiren();
+            nitro = BuildNitro();
+            jump = BuildJump();
+            split = BuildSplit();
+            timeWarp = BuildTimeWarp();
+            shield = BuildShield();
+            ram = BuildRam();
 
             engine.clip = BuildEngine();
 
@@ -400,6 +418,12 @@ namespace FiveLineRace
                 case Sfx.Life: return life;
                 case Sfx.Start: return start;
                 case Sfx.Siren: return siren;
+                case Sfx.Nitro: return nitro;
+                case Sfx.Jump: return jump;
+                case Sfx.Split: return split;
+                case Sfx.TimeWarp: return timeWarp;
+                case Sfx.Shield: return shield;
+                case Sfx.Ram: return ram;
             }
             return null;
         }
@@ -555,22 +579,144 @@ namespace FiveLineRace
 
         static AudioClip BuildSiren()
         {
-            // Сирена полиции: плавное «уу-ии» между двумя тонами. Фаза
-            // накапливается вручную, поэтому высота меняется без скачков,
-            // а мягкие вход и выход убирают щелчки на краях.
+            // Классическая двухтональная сирена «нии-нау»: два ровных тона
+            // чередуются с короткими плавными переходами. В отличие от
+            // сплошного «воя» она звучит собраннее и не режет слух.
             const float duration = 2.4f;
-            const float period = 0.8f;
+            const float half = 0.33f;
+            const float period = half * 2f;
+            const float ramp = 0.14f;
             float phase = 0f;
 
             return MakeClip("flr_siren", duration, t =>
             {
-                float sweep = 0.5f - 0.5f * Mathf.Cos(2f * Mathf.PI * t / period);
-                float frequency = Mathf.Lerp(650f, 980f, sweep);
+                // 0 — низкий тон, 1 — высокий; переход занимает ~46 мс.
+                float k = (t % period) / half;
+                float blend;
+                if (k < 1f - ramp) blend = 0f;
+                else if (k < 1f) blend = Mathf.SmoothStep(0f, 1f, (k - (1f - ramp)) / ramp);
+                else if (k < 2f - ramp) blend = 1f;
+                else blend = 1f - Mathf.SmoothStep(0f, 1f, (k - (2f - ramp)) / ramp);
+
+                float frequency = Mathf.Lerp(640f, 880f, blend);
                 phase += 2f * Mathf.PI * frequency / sampleRate;
 
-                float tone = Mathf.Sin(phase) * 0.6f + Mathf.Sin(phase * 2f) * 0.16f;
-                float env = Mathf.Min(1f, t * 22f) * Mathf.Clamp01((duration - t) / 0.22f);
+                float tone = Mathf.Sin(phase) * 0.5f
+                    + Mathf.Sin(phase * 2f) * 0.2f
+                    + Mathf.Sin(phase * 3f) * 0.08f;
+                float env = Mathf.Min(1f, t * 26f) * Mathf.Clamp01((duration - t) / 0.2f);
+                return tone * env * 0.55f;
+            });
+        }
+
+        static AudioClip BuildNitro()
+        {
+            // Нитро: низкий рёв турбины с подъёмом и мягкий «воздух».
+            var rng = new System.Random(31);
+            float phase = 0f;
+            float air = 0f;
+
+            return MakeClip("flr_nitro", 0.6f, t =>
+            {
+                float k = Mathf.Clamp01(t / 0.6f);
+                float frequency = Mathf.Lerp(130f, 700f, k * k);
+                phase += 2f * Mathf.PI * frequency / sampleRate;
+                air += ((float)(rng.NextDouble() * 2.0 - 1.0) - air) * 0.18f;
+
+                float growl = Mathf.Sin(phase) * 0.5f + Mathf.Sin(phase * 2f) * 0.18f;
+                float env = Mathf.Min(1f, t * 26f) * Mathf.Exp(-2.4f * t);
+                return (growl + air * 0.7f * (0.3f + k)) * env * 0.55f;
+            });
+        }
+
+        static AudioClip BuildJump()
+        {
+            // Прыжок: пружинистый подъём тона с лёгким дрожанием.
+            float phase = 0f;
+
+            return MakeClip("flr_jump", 0.42f, t =>
+            {
+                float frequency = 300f + 620f * (1f - Mathf.Exp(-16f * t))
+                    + 26f * Mathf.Sin(2f * Mathf.PI * 18f * t);
+                phase += 2f * Mathf.PI * frequency / sampleRate;
+
+                float tone = Mathf.Sin(phase) * 0.55f + Mathf.Sin(phase * 2f) * 0.12f;
+                float env = Mathf.Min(1f, t * 60f) * Mathf.Exp(-5.5f * t);
                 return tone * env * 0.5f;
+            });
+        }
+
+        static AudioClip BuildSplit()
+        {
+            // Междурядье: короткий шипящий «вжух» проезда между машинами.
+            var rng = new System.Random(43);
+            float low = 0f;
+
+            return MakeClip("flr_split", 0.5f, t =>
+            {
+                float k = Mathf.Clamp01(t / 0.5f);
+                low += ((float)(rng.NextDouble() * 2.0 - 1.0) - low) * 0.12f;
+
+                float env = Mathf.Sin(Mathf.PI * k);
+                float whistle = Tone(780f + 520f * k, t) * 0.10f;
+                return (low * 0.9f + whistle) * env * 0.8f;
+            });
+        }
+
+        static AudioClip BuildTimeWarp()
+        {
+            // Замедление формулы: глубокий нисходящий тон, будто мир
+            // растягивается во времени.
+            float phase = 0f;
+
+            return MakeClip("flr_timewarp", 0.7f, t =>
+            {
+                float k = Mathf.Clamp01(t / 0.7f);
+                float frequency = Mathf.Lerp(1100f, 150f, k * k);
+                phase += 2f * Mathf.PI * frequency / sampleRate;
+
+                float tone = Mathf.Sin(phase) * 0.5f + Mathf.Sin(phase * 0.5f) * 0.3f;
+                float env = Mathf.Min(1f, t * 30f) * Mathf.Exp(-2.6f * t);
+                return tone * env * 0.55f;
+            });
+        }
+
+        static AudioClip BuildShield()
+        {
+            // Броня: мягкий «включающийся» аккорд с металлической дрожью.
+            float phase1 = 0f;
+            float phase2 = 0f;
+
+            return MakeClip("flr_shield", 0.55f, t =>
+            {
+                float k = Mathf.Clamp01(t / 0.55f);
+                phase1 += 2f * Mathf.PI * Mathf.Lerp(330f, 520f, k) / sampleRate;
+                phase2 += 2f * Mathf.PI * Mathf.Lerp(495f, 780f, k) / sampleRate;
+
+                float tone = Mathf.Sin(phase1) * 0.35f + Mathf.Sin(phase2) * 0.28f
+                    + Mathf.Sin(phase1 * 2f) * 0.08f;
+                float shimmer = 1f + 0.06f * Mathf.Sin(2f * Mathf.PI * 20f * t);
+                float env = Mathf.Min(1f, t * 50f) * Mathf.Exp(-3.2f * t);
+                return tone * shimmer * env * 0.6f;
+            });
+        }
+
+        static AudioClip BuildRam()
+        {
+            // Таран: низкий рёв и короткий удар в начале.
+            var rng = new System.Random(53);
+            float phase = 0f;
+
+            return MakeClip("flr_ram", 0.65f, t =>
+            {
+                float k = Mathf.Clamp01(t / 0.65f);
+                float frequency = Mathf.Lerp(75f, 45f, k);
+                phase += 2f * Mathf.PI * frequency / sampleRate;
+
+                float growl = Mathf.Sin(phase) * 0.5f
+                    + SawBlep(frequency * 1.5f * t, frequency * 1.5f / sampleRate) * 0.18f;
+                float hit = (float)(rng.NextDouble() * 2.0 - 1.0) * Mathf.Exp(-26f * t) * 0.5f;
+                return (growl * Mathf.Exp(-3.4f * t) + hit) * 0.7f;
             });
         }
 

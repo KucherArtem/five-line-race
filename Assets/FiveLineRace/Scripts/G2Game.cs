@@ -926,7 +926,12 @@ namespace FiveLineRace
             switch (abilityKind)
             {
                 case AbilityKind.Siren: G2Audio.Play(Sfx.Siren); break;
-                case AbilityKind.SlowMo: G2Audio.Play(Sfx.Slow); break;
+                case AbilityKind.Nitro: G2Audio.Play(Sfx.Nitro); break;
+                case AbilityKind.Jump: G2Audio.Play(Sfx.Jump); break;
+                case AbilityKind.Split: G2Audio.Play(Sfx.Split); break;
+                case AbilityKind.SlowMo: G2Audio.Play(Sfx.TimeWarp); break;
+                case AbilityKind.Shield: G2Audio.Play(Sfx.Shield); break;
+                case AbilityKind.Ram: G2Audio.Play(Sfx.Ram); break;
                 default: G2Audio.Play(Sfx.Boost); break;
             }
 
