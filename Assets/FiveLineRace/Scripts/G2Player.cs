@@ -98,6 +98,7 @@ namespace FiveLineRace
             else return;
 
             if (gm.Airborne) gm.UseAirLaneChange();
+            gm.NotifyLaneChange();
         }
 
         /// <summary>Смещение к разделителю между полосами во время «междурядья».</summary>

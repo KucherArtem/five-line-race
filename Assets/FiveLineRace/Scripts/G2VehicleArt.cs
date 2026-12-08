@@ -39,25 +39,34 @@ namespace FiveLineRace
         // Колёса и гонщик: одинаковые для всех машин, чтобы силуэт читался
         // и на тёмном асфальте, и на тёмной карточке гаража.
         static readonly Color Rubber = new Color(0.30f, 0.33f, 0.40f);
-        static readonly Color RimMetal = new Color(0.82f, 0.86f, 0.92f);
         static readonly Color RiderJacket = new Color(0.20f, 0.24f, 0.34f);
         static readonly Color RiderStripe = new Color(0.13f, 0.94f, 1f);
         static readonly Color Helmet = new Color(0.94f, 0.96f, 1f);
 
+        public static readonly Color DefaultRim = new Color(0.82f, 0.86f, 0.92f);
+        static Color rimPaint = DefaultRim;
+
         public static List<VehiclePart> Build(CarSkin skin)
         {
+            return Build(skin, skin.Body, DefaultRim);
+        }
+
+        /// <summary>Сборка с косметикой: произвольный цвет кузова и дисков.</summary>
+        public static List<VehiclePart> Build(CarSkin skin, Color body, Color rim)
+        {
+            rimPaint = rim;
             var parts = new List<VehiclePart>(36);
 
             switch (skin.Kind)
             {
-                case VehicleKind.Police: BuildPolice(parts, skin.Body); break;
-                case VehicleKind.Ferrari: BuildFerrari(parts, skin.Body); break;
-                case VehicleKind.Quad: BuildQuad(parts, skin.Body); break;
-                case VehicleKind.Motorcycle: BuildMotorcycle(parts, skin.Body); break;
-                case VehicleKind.Formula: BuildFormula(parts, skin.Body); break;
-                case VehicleKind.TruckMedium: BuildTruckMedium(parts, skin.Body); break;
-                case VehicleKind.TruckLong: BuildTruckLong(parts, skin.Body); break;
-                default: BuildCar(parts, skin.Body); break;
+                case VehicleKind.Police: BuildPolice(parts, body); break;
+                case VehicleKind.Ferrari: BuildFerrari(parts, body); break;
+                case VehicleKind.Quad: BuildQuad(parts, body); break;
+                case VehicleKind.Motorcycle: BuildMotorcycle(parts, body); break;
+                case VehicleKind.Formula: BuildFormula(parts, body); break;
+                case VehicleKind.TruckMedium: BuildTruckMedium(parts, body); break;
+                case VehicleKind.TruckLong: BuildTruckLong(parts, body); break;
+                default: BuildCar(parts, body); break;
             }
 
             return parts;
@@ -171,7 +180,7 @@ namespace FiveLineRace
                 for (int sy = -1; sy <= 1; sy += 2)
                 {
                     Add(parts, sx * 0.52f, sy * 0.52f, 0.28f, 0.44f, Rubber);
-                    Add(parts, sx * 0.52f, sy * 0.52f, 0.13f, 0.24f, RimMetal);
+                    Add(parts, sx * 0.52f, sy * 0.52f, 0.13f, 0.24f, rimPaint);
                 }
             }
 
@@ -205,9 +214,9 @@ namespace FiveLineRace
         static void BuildMotorcycle(List<VehiclePart> parts, Color body)
         {
             Add(parts, 0f, 0.85f, 0.22f, 0.54f, Rubber);
-            Add(parts, 0f, 0.85f, 0.09f, 0.3f, RimMetal);
+            Add(parts, 0f, 0.85f, 0.09f, 0.3f, rimPaint);
             Add(parts, 0f, -0.78f, 0.24f, 0.58f, Rubber);
-            Add(parts, 0f, -0.78f, 0.1f, 0.32f, RimMetal);
+            Add(parts, 0f, -0.78f, 0.1f, 0.32f, rimPaint);
 
             Add(parts, 0f, 0.62f, 0.26f, 0.3f, body);
             Add(parts, 0f, -0.55f, 0.28f, 0.3f, body);
@@ -244,7 +253,7 @@ namespace FiveLineRace
             // Шины светлее асфальта и со светлыми дисками:
             // на тёмной дороге и в гараже колёса не сливаются с фоном.
             Color tire = Rubber;
-            Color rim = RimMetal;
+            Color rim = rimPaint;
 
             // Колёса вынесены наружу.
             Add(parts, -0.62f, 0.95f, 0.3f, 0.6f, tire);

@@ -102,6 +102,7 @@ namespace FiveLineRace
     {
         Menu,
         Playing,
+        Choosing,
         Paused,
         Crashed
     }

@@ -28,6 +28,10 @@ namespace FiveLineRace
         public float halfY = 1.15f;
 
         public Transform visual;
+
+        // Опасный обгон уже засчитан в комбо: второй раз за то же препятствие не начисляем.
+        public bool riskScored;
+
         float phase;
 
         void Update()

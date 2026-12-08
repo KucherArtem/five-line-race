@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -21,7 +22,10 @@ namespace FiveLineRace
         public int Coins { get; private set; }
         public int Best { get; private set; }
         public int Lives { get; private set; }
-        public int Score { get { return Mathf.FloorToInt(Distance) + Coins * CoinValue; } }
+        public int Score
+        {
+            get { return Mathf.FloorToInt(Distance) + Coins * CoinValue + riskBonus; }
+        }
 
         public float ScrollSpeed
         {
@@ -49,10 +53,37 @@ namespace FiveLineRace
 
         float invulnerableUntil;
         float nextLifeAt;
+        float nextUpgradeAt;
         int carId;
         int crashPlace;
         int crashRecordId;
         bool pressConsumed;
+
+        // Сид заезда: обычный заезд случайный, ежедневный — общий для всех.
+        System.Random runRng = new System.Random();
+        bool dailyRun;
+        bool dailySubmitted;
+        bool repeatAllowed = true;
+
+        // --- Комбо за риск ---
+        int comboCount;
+        float comboExpireAt;
+        int riskBonus;
+        float lastLaneRiskAt;
+
+        // --- Слипстрим ---
+        float slipTime;
+        bool slipActive;
+        float slipMul = 1f;
+        SlipFx2D slipFx;
+
+        // --- Усиления по ходу заезда (тикают только в заезде) ---
+        UpgradeKind[] upgradeOffer;
+        float upgradeDeadline;
+        float magnetLeft;
+        float fastCooldownLeft;
+        float invulnerableBuffLeft;
+        float doubleScoreLeft;
 
         // --- Способность текущей машины ---
         AbilityKind abilityKind;
@@ -116,6 +147,9 @@ namespace FiveLineRace
             abilityFx = carRoot.AddComponent<AbilityFx2D>();
             abilityFx.Bind(visual.transform, G2Cars.All[carId]);
 
+            slipFx = carRoot.AddComponent<SlipFx2D>();
+            slipFx.Build(carRoot.transform);
+
             // В меню машину не показываем: на экране только трасса и заголовок.
             carVisual = visual;
             carVisual.SetActive(false);
@@ -130,7 +164,7 @@ namespace FiveLineRace
 
         void SetupCamera()
         {
-            var cam = Object.FindAnyObjectByType<Camera>();
+            var cam = UnityEngine.Object.FindAnyObjectByType<Camera>();
             if (cam == null)
             {
                 var go = new GameObject("Main Camera");
@@ -159,8 +193,9 @@ namespace FiveLineRace
         {
             Input2D.EnsureTick();
 
-            // Музыка звучит в меню и в заезде; на паузе и на экране аварии затихает.
-            G2Audio.SetMusic(State == Game2State.Menu || State == Game2State.Playing);
+            // Музыка звучит в меню, в заезде и на выборе усиления.
+            G2Audio.SetMusic(State == Game2State.Menu || State == Game2State.Playing ||
+                State == Game2State.Choosing);
 
             // Кнопки меню проверяем вручную: EventSystem в проекте не нужен,
             // весь ввод уже идёт через Input2D.
@@ -185,7 +220,12 @@ namespace FiveLineRace
             else if (State == Game2State.Playing)
             {
                 float dt = Time.deltaTime;
-                TickAbility(Time.unscaledDeltaTime);
+                float udt = Time.unscaledDeltaTime;
+
+                TickAbility(udt);
+                TickBuffs(udt);
+
+                if (comboCount > 0 && Time.time > comboExpireAt) ResetCombo();
 
                 // Жесты способностей: «вверх» для квадро и тап по бокам для мотоцикла.
                 if (Input2D.AbilityPressed) ActivateAbility();
@@ -203,9 +243,11 @@ namespace FiveLineRace
                 baseSpeed = Mathf.MoveTowards(baseSpeed, G2.MaxSpeed, G2.Acceleration * dt);
                 speedMul = Mathf.MoveTowards(speedMul, 1f, G2.SpeedMulReturn * dt);
 
+                TickSlipstream(dt);
+
                 // Нитро спорткара: +35% к скорости на время действия.
                 float nitro = abilityOn && abilityKind == AbilityKind.Nitro ? G2Ability.NitroBoost : 1f;
-                Speed = baseSpeed * speedMul * nitro;
+                Speed = baseSpeed * speedMul * nitro * slipMul;
                 Distance += Speed * dt;
                 G2Audio.SetEngine(Mathf.InverseLerp(G2.StartSpeed, G2.MaxSpeed, Speed), true);
 
@@ -221,16 +263,40 @@ namespace FiveLineRace
                     }
                 }
 
-                spawnTimer -= dt;
-                if (spawnTimer <= 0f)
+                if (Distance >= nextUpgradeAt)
                 {
-                    SpawnRow();
-                    spawnTimer = (12f + Speed * 0.55f) / Mathf.Max(1f, Speed);
+                    // Каждые 600 м — пауза на выбор одной из трёх карточек.
+                    nextUpgradeAt += G2Upgrade.DistanceStep;
+                    OpenUpgrade();
+                }
+                else
+                {
+                    spawnTimer -= dt;
+                    if (spawnTimer <= 0f)
+                    {
+                        SpawnRow();
+                        spawnTimer = (12f + Speed * 0.55f) / Mathf.Max(1f, Speed);
+                    }
+
+                    CheckHits();
                 }
 
-                CheckHits();
-                ui.SetHud(Score, Best, Coins, Speed);
+                ui.SetHud(Score, Best, Coins, Speed, dailyRun);
+                ui.SetStatus(StatusLine());
                 PushAbilityHud();
+            }
+            else if (State == Game2State.Choosing)
+            {
+                G2Audio.SetEngine(0f, false);
+                float left = upgradeDeadline - Time.unscaledTime;
+                ui.SetUpgradeTimer(left);
+
+                if (left <= 0f)
+                {
+                    PickUpgrade(upgradeOffer != null && upgradeOffer.Length > 0
+                        ? runRng.Next(0, upgradeOffer.Length)
+                        : 0);
+                }
             }
             else if (State == Game2State.Paused)
             {
@@ -241,11 +307,11 @@ namespace FiveLineRace
             else
             {
                 Speed = Mathf.MoveTowards(Speed, 0f, 28f * Time.deltaTime);
-                ui.SetHud(Score, Best, Coins, Speed);
+                ui.SetHud(Score, Best, Coins, Speed, dailyRun);
                 G2Audio.SetEngine(0f, false);
 
-                if (!pointerOnButton && !pressConsumed && !ui.OverlayOpen && !ui.NickEditing &&
-                    Input2D.Confirm && Time.unscaledTime - crashTime > 0.8f)
+                if (repeatAllowed && !pointerOnButton && !pressConsumed && !ui.OverlayOpen &&
+                    !ui.NickEditing && Input2D.Confirm && Time.unscaledTime - crashTime > 0.8f)
                 {
                     StartRun();
                 }
@@ -254,7 +320,8 @@ namespace FiveLineRace
             if (Input2D.EscPressed)
             {
                 if (ui != null && ui.CancelNickEdit()) { }
-                else if (ui.OverlayOpen) ui.CloseOverlays();
+                else if (ui.OverlayOpen) ui.BackFromOverlay();
+                else if (State == Game2State.Choosing) PickUpgrade(0);
                 else if (State == Game2State.Paused) ResumeRun();
                 else if (State == Game2State.Playing || State == Game2State.Crashed) ExitRun();
                 else QuitGame();
@@ -290,6 +357,12 @@ namespace FiveLineRace
 
             // Способность сбрасывается: эффект выключается, кулдаун не тикает.
             ResetAbilityState();
+            ResetRunBonuses();
+            G2Wallet.Flush();
+
+            // В ежедневном заезде попытка одна: фиксируем её и запрещаем повтор.
+            SubmitDailyIfNeeded();
+            repeatAllowed = !dailyRun;
 
             State = Game2State.Crashed;
             crashTime = Time.unscaledTime;
@@ -310,6 +383,7 @@ namespace FiveLineRace
             ui.ShowControlPad(false);
             ui.ShowPauseButton(false);
             ui.ShowAbility(false);
+            ui.SetStatus(string.Empty);
 
             StartCoroutine(SlowMotion());
             StartCoroutine(ShowCrashLater());
@@ -333,11 +407,23 @@ namespace FiveLineRace
             yield return new WaitForSecondsRealtime(0.6f);
             if (State == Game2State.Crashed)
             {
-                ui.ShowCrash(true, Score, Best, crashPlace);
+                ui.ShowCrash(true, Score, Best, crashPlace, repeatAllowed, dailyRun);
             }
         }
 
         public void StartRun()
+        {
+            StartRun(false);
+        }
+
+        /// <summary>Старт ежедневного заезда: одна попытка с общим сидом трассы.</summary>
+        public void StartDailyRun()
+        {
+            if (G2Daily.PlayedToday) return;
+            StartRun(true);
+        }
+
+        void StartRun(bool daily)
         {
             StopAllCoroutines();
             Time.timeScale = 1f;
@@ -345,6 +431,12 @@ namespace FiveLineRace
             ClearSpawned();
             Input2D.ResetTilt();
             ResetAbilityState();
+            ResetRunBonuses();
+
+            dailyRun = daily;
+            dailySubmitted = false;
+            repeatAllowed = true;
+            runRng = new System.Random(daily ? G2Daily.Seed : Environment.TickCount);
 
             if (carVisual != null) carVisual.SetActive(true);
 
@@ -355,6 +447,7 @@ namespace FiveLineRace
             Coins = 0;
             Lives = G2.StartLives;
             nextLifeAt = G2.LifeEveryMeters;
+            nextUpgradeAt = G2Upgrade.DistanceStep;
             invulnerableUntil = 0f;
             baseSpeed = G2.StartSpeed;
             speedMul = 1f;
@@ -363,6 +456,7 @@ namespace FiveLineRace
 
             ui.ShowMenu(false);
             ui.CloseOverlays();
+            ui.ShowUpgrade(false, null);
             ui.ShowCrash(false, 0, Best);
             ui.ResetHud();
             ui.SetLives(Lives);
@@ -371,6 +465,9 @@ namespace FiveLineRace
             ui.ShowControlPad(true);
             ui.ShowPauseButton(true);
             ui.ShowAbility(true);
+            ui.ShowDailyMode(daily);
+            ui.SetStatus(string.Empty);
+            ui.SetHud(0, Best, 0, Speed, daily);
             PushAbilityHud();
 
             G2Audio.Play(Sfx.Start);
@@ -396,7 +493,8 @@ namespace FiveLineRace
             ui.ShowHud(false);
             ui.ShowLives(false);
             ui.ShowAbility(false);
-            ui.ShowPause(true, Score, Best);
+            ui.SetStatus(string.Empty);
+            ui.ShowPause(true, Score, Best, dailyRun);
         }
 
         /// <summary>Продолжает заезд с паузы.</summary>
@@ -415,6 +513,7 @@ namespace FiveLineRace
             ui.ShowControlPad(true);
             ui.ShowPauseButton(true);
             ui.ShowAbility(true);
+            ui.SetStatus(StatusLine());
             PushAbilityHud();
             inputUnlockTime = Time.unscaledTime + 0.25f;
         }
@@ -428,12 +527,22 @@ namespace FiveLineRace
             StopAllCoroutines();
             Time.timeScale = 1f;
 
+            // Если игрок вышел из ежедневного заезда до аварии,
+            // попытка всё равно считается использованной.
+            SubmitDailyIfNeeded();
+            G2Wallet.Flush();
+
             ClearSpawned();
             Input2D.ResetTilt();
             ResetAbilityState();
+            ResetRunBonuses();
 
             if (carVisual != null) carVisual.SetActive(false);
             car.ResetToCenter();
+
+            dailyRun = false;
+            dailySubmitted = false;
+            repeatAllowed = true;
 
             Distance = 0f;
             Speed = 0f;
@@ -446,6 +555,7 @@ namespace FiveLineRace
             G2Audio.SetEngine(0f, false);
 
             ui.ShowCrash(false, 0, Best);
+            ui.ShowUpgrade(false, null);
             ui.CloseOverlays();
             ui.ResetHud();
             ui.ShowHud(true);
@@ -454,6 +564,8 @@ namespace FiveLineRace
             ui.ShowControlPad(false);
             ui.ShowPauseButton(false);
             ui.ShowAbility(false);
+            ui.ShowDailyMode(false);
+            ui.SetStatus(string.Empty);
             ui.SetHud(0, Best, 0, 0f);
             ui.ShowMenu(true);
 
@@ -480,8 +592,19 @@ namespace FiveLineRace
         /// <summary>Пересобирает машину игрока под выбранную в гараже.</summary>
         public void ApplySelectedCar()
         {
+            RebuildCar(false);
+        }
+
+        /// <summary>Пересобирает кузов после смены краски или дисков.</summary>
+        public void RefreshAppearance()
+        {
+            RebuildCar(true);
+        }
+
+        void RebuildCar(bool force)
+        {
             int id = G2Cars.Selected;
-            if (id == carId && carVisual != null) return;
+            if (id == carId && carVisual != null && !force) return;
 
             carId = id;
 
@@ -500,7 +623,260 @@ namespace FiveLineRace
                 PushAbilityHud();
             }
 
-            carVisual.SetActive(State == Game2State.Playing);
+            carVisual.SetActive(State == Game2State.Playing || State == Game2State.Choosing);
+        }
+
+        void SubmitDailyIfNeeded()
+        {
+            if (!dailyRun || dailySubmitted) return;
+
+            G2Daily.Submit(Score, Mathf.FloorToInt(Distance), Coins);
+            dailySubmitted = true;
+        }
+
+        /// <summary>Сбрасывает комбо, слипстрим и временные усиления перед новым заездом.</summary>
+        void ResetRunBonuses()
+        {
+            comboCount = 0;
+            riskBonus = 0;
+            comboExpireAt = 0f;
+            lastLaneRiskAt = 0f;
+
+            slipTime = 0f;
+            slipActive = false;
+            slipMul = 1f;
+
+            magnetLeft = 0f;
+            fastCooldownLeft = 0f;
+            invulnerableBuffLeft = 0f;
+            doubleScoreLeft = 0f;
+            upgradeOffer = null;
+
+            if (slipFx != null) slipFx.SetActive(false);
+            if (ui != null) ui.SetStatus(string.Empty);
+        }
+
+        void TickBuffs(float dt)
+        {
+            if (magnetLeft > 0f) magnetLeft = Mathf.Max(0f, magnetLeft - dt);
+            if (fastCooldownLeft > 0f) fastCooldownLeft = Mathf.Max(0f, fastCooldownLeft - dt);
+            if (invulnerableBuffLeft > 0f) invulnerableBuffLeft = Mathf.Max(0f, invulnerableBuffLeft - dt);
+            if (doubleScoreLeft > 0f) doubleScoreLeft = Mathf.Max(0f, doubleScoreLeft - dt);
+        }
+
+        public float ComboMultiplier
+        {
+            get
+            {
+                if (comboCount >= 8) return 3f;
+                if (comboCount >= 5) return 2f;
+                if (comboCount >= 2) return 1.2f;
+                return 1f;
+            }
+        }
+
+        public bool SlipstreamActive { get { return slipActive; } }
+
+        static string ComboLabel(float multiplier)
+        {
+            if (multiplier >= 2.9f) return "×3";
+            if (multiplier >= 1.9f) return "×2";
+            if (multiplier >= 1.1f) return "×1.2";
+            return string.Empty;
+        }
+
+        void ResetCombo()
+        {
+            comboCount = 0;
+            if (ui != null) ui.SetStatus(StatusLine());
+        }
+
+        /// <summary>Смена полосы на высокой скорости — тоже риск и очко комбо.</summary>
+        public void NotifyLaneChange()
+        {
+            if (State != Game2State.Playing) return;
+            if (Speed < G2.StartSpeed * 1.6f) return;
+            if (Time.unscaledTime - lastLaneRiskAt < 0.8f) return;
+
+            lastLaneRiskAt = Time.unscaledTime;
+            AddRisk(30);
+        }
+
+        void AddRisk(int points)
+        {
+            if (State != Game2State.Playing) return;
+
+            // Множитель берём до увеличения счётчика: первое рискованное
+            // действие ещё без бонуса, дальше растут уровни ×1.2, ×2 и ×3.
+            float multiplier = ComboMultiplier;
+            if (doubleScoreLeft > 0f) multiplier *= 2f;
+
+            comboCount++;
+            comboExpireAt = Time.time + 2.6f;
+            riskBonus += Mathf.RoundToInt(points * multiplier);
+
+            if (ui != null) ui.SetStatus(StatusLine());
+        }
+
+        /// <summary>Держаться за грузовиком 0,8 с — и машина получает +15% скорости.</summary>
+        void TickSlipstream(float dt)
+        {
+            bool draft = false;
+            Vector3 p = car.transform.position;
+            float travelled = Distance;
+            float carLocalX = p.x - G2Path.OffsetAtY(p.y, travelled);
+
+            for (int i = 0; i < obstacles.Count; i++)
+            {
+                var obstacle = obstacles[i];
+                if (obstacle == null || obstacle.kind != ObstacleKind.Truck) continue;
+
+                Vector3 q = obstacle.transform.position;
+                float qLocalX = q.x - G2Path.OffsetAtY(q.y, travelled);
+                float dy = q.y - p.y;
+
+                if (Mathf.Abs(qLocalX - carLocalX) < 0.8f && dy > 2.6f && dy < 10.5f)
+                {
+                    draft = true;
+                    break;
+                }
+            }
+
+            slipTime = draft
+                ? Mathf.Min(2.2f, slipTime + dt)
+                : Mathf.Max(0f, slipTime - dt * 1.3f);
+
+            bool next = slipTime >= 0.8f;
+            if (next && !slipActive) G2Audio.Play(Sfx.Boost);
+            slipActive = next;
+
+            slipMul = Mathf.MoveTowards(slipMul, slipActive ? 1.15f : 1f, dt * 0.9f);
+            if (slipFx != null) slipFx.SetActive(slipActive);
+        }
+
+        /// <summary>Строка под счётом: комбо, слипстрим и активные усиления.</summary>
+        string StatusLine()
+        {
+            string line = string.Empty;
+
+            if (comboCount > 0)
+            {
+                string multiplier = ComboLabel(ComboMultiplier);
+                line = "КОМБО " + comboCount + (multiplier.Length > 0 ? " " + multiplier : string.Empty);
+            }
+
+            if (slipActive) line = JoinStatus(line, "СЛИПСТРИМ +15%");
+            if (magnetLeft > 0f) line = JoinStatus(line, "МАГНИТ " + Mathf.CeilToInt(magnetLeft));
+            if (fastCooldownLeft > 0f) line = JoinStatus(line, "СПЕЦ ×3 " + Mathf.CeilToInt(fastCooldownLeft));
+            if (invulnerableBuffLeft > 0f) line = JoinStatus(line, "ЩИТ " + Mathf.CeilToInt(invulnerableBuffLeft));
+            if (doubleScoreLeft > 0f) line = JoinStatus(line, "×2 ОЧКИ " + Mathf.CeilToInt(doubleScoreLeft));
+
+            return line;
+        }
+
+        static string JoinStatus(string line, string part)
+        {
+            return line.Length == 0 ? part : line + " · " + part;
+        }
+
+        void OpenUpgrade()
+        {
+            if (State != Game2State.Playing) return;
+
+            State = Game2State.Choosing;
+            Time.timeScale = 0f;
+            upgradeOffer = G2Upgrade.Offer(runRng);
+            upgradeDeadline = Time.unscaledTime + G2Upgrade.ChoiceTime;
+
+            G2Audio.SetEngine(0f, false);
+            G2Audio.Play(Sfx.Life);
+            ui.ShowControlPad(false);
+            ui.ShowPauseButton(false);
+            ui.ShowAbility(false);
+            ui.SetStatus(string.Empty);
+            ui.ShowUpgrade(true, upgradeOffer);
+            ui.SetUpgradeTimer(G2Upgrade.ChoiceTime);
+        }
+
+        /// <summary>Выбор карточки усиления. Вызывается кнопкой UI или по таймеру.</summary>
+        public void PickUpgrade(int index)
+        {
+            if (State != Game2State.Choosing) return;
+
+            if (upgradeOffer != null && upgradeOffer.Length > 0)
+            {
+                index = Mathf.Clamp(index, 0, upgradeOffer.Length - 1);
+                ApplyUpgrade(upgradeOffer[index]);
+            }
+
+            upgradeOffer = null;
+            ui.ShowUpgrade(false, null);
+            ui.ShowControlPad(true);
+            ui.ShowPauseButton(true);
+            ui.ShowAbility(true);
+            ui.SetStatus(StatusLine());
+
+            State = Game2State.Playing;
+            Time.timeScale = abilityOn && abilityKind == AbilityKind.SlowMo
+                ? G2Ability.SlowScale
+                : 1f;
+            G2Audio.SetEngine(Mathf.InverseLerp(G2.StartSpeed, G2.MaxSpeed, Speed), true);
+            PushAbilityHud();
+            inputUnlockTime = Time.unscaledTime + 0.35f;
+        }
+
+        void ApplyUpgrade(UpgradeKind kind)
+        {
+            G2Audio.Play(Sfx.Shield);
+
+            switch (kind)
+            {
+                case UpgradeKind.Magnet:
+                    magnetLeft = G2Upgrade.Duration(kind);
+                    break;
+
+                case UpgradeKind.ExtraLife:
+                    if (Lives < G2.MaxLives)
+                    {
+                        Lives++;
+                        ui.SetLives(Lives);
+                    }
+                    else
+                    {
+                        // На максимуме жизней бонус превращается в очки.
+                        riskBonus += 250;
+                    }
+                    break;
+
+                case UpgradeKind.FastCooldown:
+                    fastCooldownLeft = G2Upgrade.Duration(kind);
+                    break;
+
+                case UpgradeKind.Invulnerable:
+                    invulnerableBuffLeft = G2Upgrade.Duration(kind);
+                    break;
+
+                case UpgradeKind.DoubleScore:
+                    doubleScoreLeft = G2Upgrade.Duration(kind);
+                    break;
+            }
+        }
+
+        // ---------- Случайность заезда ----------
+
+        float Rand()
+        {
+            return (float)runRng.NextDouble();
+        }
+
+        float Rand(float min, float max)
+        {
+            return min + (float)runRng.NextDouble() * (max - min);
+        }
+
+        int RandInt(int min, int maxExclusive)
+        {
+            return runRng.Next(min, maxExclusive);
         }
 
         void ClearSpawned()
@@ -531,11 +907,11 @@ namespace FiveLineRace
             int blocked = 2;
             if (difficulty < 0.2f)
             {
-                blocked = Random.value < 0.4f ? 1 : 2;
+                blocked = Rand() < 0.4f ? 1 : 2;
             }
             else if (difficulty > 0.5f)
             {
-                blocked = Random.value < 0.35f ? 3 : 2;
+                blocked = Rand() < 0.35f ? 3 : 2;
             }
 
             // Перемешиваем полосы, чтобы занятые шли в случайном порядке.
@@ -544,7 +920,7 @@ namespace FiveLineRace
 
             for (int i = 0; i < lanes.Count; i++)
             {
-                int j = Random.Range(i, lanes.Count);
+                int j = RandInt(i, lanes.Count);
                 int tmp = lanes[i];
                 lanes[i] = lanes[j];
                 lanes[j] = tmp;
@@ -558,19 +934,19 @@ namespace FiveLineRace
             // Монеты в свободной полосе.
             int freeLane = lanes[blocked];
             int coinLane = -1;
-            if (Random.value < 0.55f)
+            if (Rand() < 0.55f)
             {
                 coinLane = freeLane;
                 SpawnCoins(coinLane);
             }
 
             // Люк — в другой свободной полосе, чтобы не накрывать монеты.
-            if (Random.value < 0.5f)
+            if (Rand() < 0.5f)
             {
                 for (int i = blocked; i < lanes.Count; i++)
                 {
                     if (lanes[i] == coinLane) continue;
-                    SpawnManhole(lanes[i], Random.value < 0.5f);
+                    SpawnManhole(lanes[i], Rand() < 0.5f);
                     break;
                 }
             }
@@ -582,12 +958,12 @@ namespace FiveLineRace
             go.transform.SetParent(worldRoot, false);
 
             float laneBase = G2.LaneX(lane);
-            float spawnY = G2.SpawnY + Random.Range(-1.5f, 1.5f);
+            float spawnY = G2.SpawnY + Rand(-1.5f, 1.5f);
             go.transform.position = new Vector3(G2Path.XAtY(laneBase, spawnY, Distance), spawnY, 0f);
 
             var mover = go.AddComponent<Mover2D>();
             mover.baseX = laneBase;
-            float roll = Random.value;
+            float roll = Rand();
 
             if (roll < 0.22f)
             {
@@ -599,7 +975,7 @@ namespace FiveLineRace
             }
             else if (roll < 0.4f)
             {
-                Color color = G2.TrafficColors[Random.Range(0, G2.TrafficColors.Length)];
+                Color color = G2.TrafficColors[RandInt(0, G2.TrafficColors.Length)];
                 G2Visuals.CreateTruck(go.transform, color);
                 mover.relativeSpeed = 0.55f;
                 mover.kind = ObstacleKind.Truck;
@@ -608,7 +984,7 @@ namespace FiveLineRace
             }
             else
             {
-                Color color = G2.TrafficColors[Random.Range(0, G2.TrafficColors.Length)];
+                Color color = G2.TrafficColors[RandInt(0, G2.TrafficColors.Length)];
                 G2Visuals.CreateTrafficCar(go.transform, color);
                 mover.relativeSpeed = 0.75f;
                 mover.kind = ObstacleKind.Car;
@@ -650,7 +1026,7 @@ namespace FiveLineRace
             go.transform.SetParent(worldRoot, false);
 
             float laneBase = G2.LaneX(lane);
-            float y = G2.SpawnY + Random.Range(-2.5f, 2.5f);
+            float y = G2.SpawnY + Rand(-2.5f, 2.5f);
             go.transform.position = new Vector3(G2Path.XAtY(laneBase, y, Distance), y, 4f);
 
             G2Visuals.CreateManhole(go.transform, faster);
@@ -723,6 +1099,19 @@ namespace FiveLineRace
                     HitObstacle(obstacle);
                     break;
                 }
+
+                // Опасный обгон: препятствие прошло рядом, но не задело.
+                if (!obstacle.riskScored)
+                {
+                    float dy = q.y - p.y;
+                    float gap = Mathf.Abs(qLocalX - carLocalX) - (skin.HalfX + obstacle.halfX);
+
+                    if (Mathf.Abs(dy) < 2.4f && gap > -0.05f && gap < 0.8f)
+                    {
+                        obstacle.riskScored = true;
+                        AddRisk(obstacle.kind == ObstacleKind.Car ? 45 : 30);
+                    }
+                }
             }
 
             if (State != Game2State.Playing) return;
@@ -765,9 +1154,15 @@ namespace FiveLineRace
                 Vector3 q = coin.transform.position;
                 float qLocalX = q.x - G2Path.OffsetAtY(q.y, travelled);
 
-                if (Mathf.Abs(q.y - p.y) < 1.25f && Mathf.Abs(qLocalX - carLocalX) < 0.78f)
+                // Магнит собирает монеты из соседних полос.
+                float reachX = magnetLeft > 0f ? 2.4f : 0.78f;
+                float reachY = magnetLeft > 0f ? 3.6f : 1.25f;
+
+                if (Mathf.Abs(q.y - p.y) < reachY && Mathf.Abs(qLocalX - carLocalX) < reachX)
                 {
                     Coins++;
+                    G2Wallet.Add(1);
+                    if (doubleScoreLeft > 0f) riskBonus += CoinValue;
                     G2Audio.Play(Sfx.Coin);
                     Destroy(coin);
                     coins.RemoveAt(i);
@@ -805,6 +1200,7 @@ namespace FiveLineRace
         {
             if (State != Game2State.Playing) return;
             if (Time.time < invulnerableUntil) return;
+            if (invulnerableBuffLeft > 0f) return;
 
             // Убираем препятствие, чтобы не таранить его повторно.
             RemoveObstacle(obstacle);
@@ -846,7 +1242,7 @@ namespace FiveLineRace
             speedMul = Mathf.Clamp(speedMul * factor, G2.SpeedMulMin, G2.SpeedMulMax);
 
             float nitro = abilityOn && abilityKind == AbilityKind.Nitro ? G2Ability.NitroBoost : 1f;
-            Speed = baseSpeed * speedMul * nitro;
+            Speed = baseSpeed * speedMul * nitro * slipMul;
 
             G2Audio.Play(faster ? Sfx.Boost : Sfx.Slow);
             ui.PulseSpeed(faster);
@@ -970,7 +1366,9 @@ namespace FiveLineRace
             }
             else if (cooldownLeft > 0f)
             {
-                cooldownLeft = Mathf.Max(0f, cooldownLeft - dt);
+                // Карточка «БЫСТРЫЙ СПЕЦ» ускоряет перезарядку втрое.
+                float speed = fastCooldownLeft > 0f ? 3f : 1f;
+                cooldownLeft = Mathf.Max(0f, cooldownLeft - dt * speed);
             }
         }
 

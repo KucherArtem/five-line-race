@@ -18,7 +18,7 @@ namespace FiveLineRace
             var root = new GameObject("PlayerCarVisual");
             root.transform.SetParent(parent, false);
 
-            var parts = G2VehicleArt.Build(skin);
+            var parts = G2VehicleArt.Build(skin, G2Cosmetics.BodyFor(skin), G2Cosmetics.RimColor);
             for (int i = 0; i < parts.Count; i++)
             {
                 VehiclePart part = parts[i];

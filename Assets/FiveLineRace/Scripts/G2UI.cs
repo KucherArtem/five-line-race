@@ -21,6 +21,8 @@ namespace FiveLineRace
         Text menuPrompt;
         Text crashPrompt;
         Text speedPop;
+        Text statusText;
+        bool dailyMode;
         Text menuCarText;
         Text recordsHint;
         Text recordsEmpty;
@@ -49,6 +51,23 @@ namespace FiveLineRace
         UiButton crashRecordsButton;
         UiButton crashResumeButton;
         UiButton pauseButton;
+        UiButton dailyButton;
+
+        // --- Выбор усиления по ходу заезда ---
+        GameObject upgradePanel;
+        Text upgradeTimer;
+        UiButton[] upgradeButtons;
+
+        // --- Косметика в гараже ---
+        GameObject paintPanel;
+        Text paintWalletText;
+        Image[] paintSwatches;
+        Image[] paintFrames;
+        Text[] paintLabels;
+        Image[] rimSwatches;
+        Image[] rimFrames;
+        Text[] rimLabels;
+        Transform paintPreview;
         Text controlHint;
         Text menuSubText;
         GameObject controlPad;
@@ -137,6 +156,11 @@ namespace FiveLineRace
                 new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-40f, -102f), new Vector2(460f, 50f), TextAnchor.MiddleRight);
             speedPop.color = new Color(1f, 1f, 1f, 0f);
 
+            // Комбо, слипстрим и активные усиления — одной строкой под счётом.
+            statusText = MakeText(root, "Status", "", 30, G2.Gold,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -146f), new Vector2(1000f, 42f));
+            statusText.gameObject.SetActive(false);
+
             // ---------- Жизни: покрышки на трассе ----------
             BuildLives(root);
 
@@ -154,36 +178,38 @@ namespace FiveLineRace
             Transform menu = menuPanel.transform;
 
             var title = MakeText(menu, "Title", "FIVE LINE", 132, G2.Cyan, center, center,
-                new Vector2(0f, 360f), new Vector2(1000f, 240f));
+                new Vector2(0f, 380f), new Vector2(1000f, 240f));
             AddShadow(title, new Color(0f, 0.6f, 0.8f, 0.65f), new Vector2(0f, -8f));
 
             var title2 = MakeText(menu, "Title2", "RACE", 158, G2.Magenta, center, center,
-                new Vector2(0f, 175f), new Vector2(1000f, 240f));
+                new Vector2(0f, 195f), new Vector2(1000f, 240f));
             AddShadow(title2, new Color(0.5f, 0f, 0.3f, 0.65f), new Vector2(0f, -8f));
 
             MakeImage(menu, "Bar", new Color(0.13f, 0.94f, 1f, 0.9f), center, center,
-                new Vector2(0f, 52f), new Vector2(460f, 4f));
+                new Vector2(0f, 72f), new Vector2(460f, 4f));
 
             menuSubText = MakeText(menu, "Sub", G2Controls.MenuHint(G2Controls.Mode), 40, SubText, center, center,
-                new Vector2(0f, 0f), new Vector2(1000f, 70f));
+                new Vector2(0f, 20f), new Vector2(1000f, 70f));
 
             MakeText(menu, "Bonuses", "КРАСНЫЙ ЛЮК +5%  ·  ЗЕЛЁНЫЙ -5%", 30, FaintText, center, center,
-                new Vector2(0f, -108f), new Vector2(1000f, 46f));
+                new Vector2(0f, -88f), new Vector2(1000f, 46f));
 
             menuCarText = MakeText(menu, "Car", "МАШИНА: " + G2Cars.All[G2Cars.Selected].Name +
                 AbilitySuffix(G2Cars.Selected), 32, SubText, center, center,
-                new Vector2(0f, -180f), new Vector2(1000f, 46f));
+                new Vector2(0f, -160f), new Vector2(1000f, 46f));
 
-            MakeButton(menu, "CarsButton", "МАШИНЫ", new Vector2(0f, -272f), new Vector2(600f, 120f), OpenCars, 44);
-            MakeButton(menu, "RecordsButton", "РЕКОРДЫ", new Vector2(0f, -408f), new Vector2(600f, 120f), OpenRecords, 44);
-            MakeButton(menu, "SettingsButton", "НАСТРОЙКИ", new Vector2(0f, -544f), new Vector2(600f, 120f), OpenSettings, 44);
-            MakeButton(menu, "ExitButton", "ВЫХОД", new Vector2(0f, -680f), new Vector2(600f, 120f), QuitGame, 44);
+            MakeButton(menu, "CarsButton", "МАШИНЫ", new Vector2(0f, -282f), new Vector2(600f, 100f), OpenCars, 44);
+            dailyButton = MakeButton(menu, "DailyButton", G2Daily.ButtonLabel(),
+                new Vector2(0f, -394f), new Vector2(600f, 100f), StartDaily, 34);
+            MakeButton(menu, "RecordsButton", "РЕКОРДЫ", new Vector2(0f, -506f), new Vector2(600f, 100f), OpenRecords, 44);
+            MakeButton(menu, "SettingsButton", "НАСТРОЙКИ", new Vector2(0f, -618f), new Vector2(600f, 100f), OpenSettings, 44);
+            MakeButton(menu, "ExitButton", "ВЫХОД", new Vector2(0f, -730f), new Vector2(600f, 100f), QuitGame, 44);
 
             menuPrompt = MakeText(menu, "Prompt", "НАЖМИТЕ, ЧТОБЫ НАЧАТЬ", 56, G2.Cyan, center, center,
-                new Vector2(0f, -782f), new Vector2(1100f, 90f));
+                new Vector2(0f, -824f), new Vector2(1100f, 90f));
 
             MakeText(menu, "Version", "ПРОТОТИП · 5 ПОЛОС · " + G2Version.Display, 24, new Color(0.7f, 0.76f, 0.9f, 0.3f), center, center,
-                new Vector2(0f, -862f), new Vector2(700f, 40f));
+                new Vector2(0f, -892f), new Vector2(700f, 40f));
 
             // ---------- Экран аварии ----------
             crashPanel = MakePanel(root, "Crash", new Color(0.05f, 0.01f, 0.05f, 0.72f)).gameObject;
@@ -227,6 +253,8 @@ namespace FiveLineRace
             BuildRecords(root);
             BuildCars(root);
             BuildSettings(root);
+            BuildPaint(root);
+            BuildUpgrade(root);
 
             // ---------- Вспышка при аварии ----------
             flash = MakePanel(root, "Flash", new Color(1f, 0.12f, 0.2f, 0f));
@@ -315,19 +343,19 @@ namespace FiveLineRace
                 // Две колонки: даже на вытянутых экранах (20:9) карточки
                 // целиком помещаются по ширине.
                 float x = (i % 2 == 0) ? -215f : 215f;
-                float y = 510f - (i / 2) * 330f;
+                float y = 520f - (i / 2) * 310f;
 
                 var card = MakeRect(panel, "Card" + i);
                 card.anchorMin = center;
                 card.anchorMax = center;
                 card.pivot = center;
                 card.anchoredPosition = new Vector2(x, y);
-                card.sizeDelta = new Vector2(400f, 320f);
+                card.sizeDelta = new Vector2(400f, 290f);
 
                 carFrames[i] = MakeImage(card, "Frame", new Color(0.22f, 0.28f, 0.4f, 0.55f), center, center,
-                    Vector2.zero, new Vector2(400f, 320f));
+                    Vector2.zero, new Vector2(400f, 290f));
                 MakeImage(card, "Bg", new Color(0.04f, 0.06f, 0.11f, 0.98f), center, center,
-                    Vector2.zero, new Vector2(394f, 314f));
+                    Vector2.zero, new Vector2(394f, 284f));
 
                 var preview = MakeRect(card, "Preview");
                 preview.anchorMin = center;
@@ -337,26 +365,28 @@ namespace FiveLineRace
                 preview.sizeDelta = Vector2.zero;
                 carPreviews[i] = preview.gameObject.AddComponent<CanvasGroup>();
 
-                BuildCarPreview(preview, skin, PreviewScale(skin.Kind), new Vector2(0f, 45f));
+                BuildCarPreview(preview, skin, PreviewScale(skin.Kind), new Vector2(0f, 40f), i == G2Cars.Selected);
 
                 carLocks[i] = BuildLockIcon(card);
 
                 carNames[i] = MakeText(card, "Name", skin.Name, 28, Color.white, center, center,
-                    new Vector2(0f, -100f), new Vector2(380f, 40f));
+                    new Vector2(0f, -92f), new Vector2(380f, 40f));
                 carStatus[i] = MakeText(card, "Status", "", 22, FaintText, center, center,
-                    new Vector2(0f, -134f), new Vector2(380f, 34f));
+                    new Vector2(0f, -124f), new Vector2(380f, 34f));
 
                 // Вся карточка — одна большая кнопка.
                 AddHitArea(card, () => TrySelectCar(index));
             }
 
-            carsHint = MakeText(panel, "Hint", "", 30, FaintText, center, center,
-                new Vector2(0f, -680f), new Vector2(1000f, 50f));
+            carsHint = MakeText(panel, "Hint", "", 28, FaintText, center, center,
+                new Vector2(0f, -596f), new Vector2(1000f, 40f));
+
+            MakeButton(panel, "Paint", "РАСКРАСКА", new Vector2(0f, -660f), new Vector2(460f, 78f), OpenPaint, 32);
 
             // Две одинаковые кнопки внизу: слева «НАЗАД», справа «НАЧАТЬ».
-            MakeButton(panel, "Back", "НАЗАД", new Vector2(-212f, -790f), new Vector2(400f, 104f), CloseOverlays, 34);
+            MakeButton(panel, "Back", "НАЗАД", new Vector2(-212f, -770f), new Vector2(400f, 100f), CloseOverlays, 34);
 
-            MakeButton(panel, "Start", "НАЧАТЬ", new Vector2(212f, -790f), new Vector2(400f, 104f), StartFromGarage, 34);
+            MakeButton(panel, "Start", "НАЧАТЬ", new Vector2(212f, -770f), new Vector2(400f, 100f), StartFromGarage, 34);
 
             carsPanel.SetActive(false);
             RefreshCars();
@@ -374,7 +404,7 @@ namespace FiveLineRace
             root.anchorMin = center;
             root.anchorMax = center;
             root.pivot = center;
-            root.anchoredPosition = new Vector2(0f, 45f);
+            root.anchoredPosition = new Vector2(0f, 40f);
             root.sizeDelta = new Vector2(150f, 150f);
             // Крупный, но не на всю карточку замок; подписи остаются открытыми.
             root.localScale = new Vector3(1.7f, 1.7f, 1f);
@@ -455,6 +485,292 @@ namespace FiveLineRace
             settingsPanel.SetActive(false);
         }
 
+        // ---------- Раскраска ----------
+
+        void BuildPaint(RectTransform root)
+        {
+            paintPanel = MakePanel(root, "Paint", new Color(0.012f, 0.018f, 0.05f, 1f)).gameObject;
+            BlockPanel(paintPanel);
+            Transform panel = paintPanel.transform;
+            Vector2 center = new Vector2(0.5f, 0.5f);
+
+            var title = MakeText(panel, "Title", "РАСКРАСКА", 88, G2.Cyan, center, center,
+                new Vector2(0f, 810f), new Vector2(1000f, 140f));
+            AddShadow(title, new Color(0f, 0.5f, 0.7f, 0.7f), new Vector2(0f, -6f));
+
+            paintWalletText = MakeText(panel, "Wallet", "", 34, G2.Gold, center, center,
+                new Vector2(0f, 712f), new Vector2(900f, 50f));
+
+            var preview = MakeRect(panel, "Preview");
+            preview.anchorMin = center;
+            preview.anchorMax = center;
+            preview.pivot = center;
+            preview.anchoredPosition = new Vector2(0f, 575f);
+            preview.sizeDelta = Vector2.zero;
+            paintPreview = preview;
+
+            MakeText(panel, "PaintLabel", "КУЗОВ", 30, SubText, center, center,
+                new Vector2(0f, 438f), new Vector2(800f, 44f));
+
+            paintSwatches = new Image[G2Cosmetics.PaintCount];
+            paintFrames = new Image[G2Cosmetics.PaintCount];
+            paintLabels = new Text[G2Cosmetics.PaintCount];
+
+            for (int i = 0; i < G2Cosmetics.PaintCount; i++)
+            {
+                int index = i;
+                float x = -340f + (i % 5) * 170f;
+                float y = 340f - (i / 5) * 145f;
+
+                var cell = MakeRect(panel, "Paint" + i);
+                cell.anchorMin = center;
+                cell.anchorMax = center;
+                cell.pivot = center;
+                cell.anchoredPosition = new Vector2(x, y);
+                cell.sizeDelta = new Vector2(155f, 132f);
+
+                paintFrames[i] = MakeImage(cell, "Frame", new Color(0.22f, 0.28f, 0.4f, 0.55f),
+                    center, center, Vector2.zero, new Vector2(155f, 132f));
+                MakeImage(cell, "Bg", new Color(0.04f, 0.06f, 0.11f, 0.98f),
+                    center, center, Vector2.zero, new Vector2(149f, 126f));
+                paintSwatches[i] = MakeImage(cell, "Color", Color.white,
+                    center, center, new Vector2(0f, 14f), new Vector2(134f, 82f));
+                paintLabels[i] = MakeText(cell, "Label", "", 18, Color.white,
+                    center, center, new Vector2(0f, -46f), new Vector2(150f, 30f));
+
+                AddHitArea(cell, () => ChoosePaint(index));
+            }
+
+            MakeText(panel, "RimLabel", "ДИСКИ", 30, SubText, center, center,
+                new Vector2(0f, 100f), new Vector2(800f, 44f));
+
+            rimSwatches = new Image[G2Cosmetics.RimCount];
+            rimFrames = new Image[G2Cosmetics.RimCount];
+            rimLabels = new Text[G2Cosmetics.RimCount];
+
+            for (int i = 0; i < G2Cosmetics.RimCount; i++)
+            {
+                int index = i;
+                float x = -375f + i * 150f;
+
+                var cell = MakeRect(panel, "Rim" + i);
+                cell.anchorMin = center;
+                cell.anchorMax = center;
+                cell.pivot = center;
+                cell.anchoredPosition = new Vector2(x, 8f);
+                cell.sizeDelta = new Vector2(140f, 112f);
+
+                rimFrames[i] = MakeImage(cell, "Frame", new Color(0.22f, 0.28f, 0.4f, 0.55f),
+                    center, center, Vector2.zero, new Vector2(140f, 112f));
+                MakeImage(cell, "Bg", new Color(0.04f, 0.06f, 0.11f, 0.98f),
+                    center, center, Vector2.zero, new Vector2(134f, 106f));
+                rimSwatches[i] = MakeImage(cell, "Color", Color.white,
+                    center, center, new Vector2(0f, 12f), new Vector2(120f, 58f));
+                rimLabels[i] = MakeText(cell, "Label", "", 17, Color.white,
+                    center, center, new Vector2(0f, -36f), new Vector2(136f, 26f));
+
+                AddHitArea(cell, () => ChooseRim(index));
+            }
+
+            MakeText(panel, "Hint", "МОНЕТЫ КОПЯТСЯ ПОСЛЕ КАЖДОГО ЗАЕЗДА", 24, FaintText,
+                center, center, new Vector2(0f, -198f), new Vector2(1000f, 44f));
+
+            MakeButton(panel, "Back", "НАЗАД", new Vector2(0f, -380f), new Vector2(420f, 110f), ClosePaint, 36);
+
+            paintPanel.SetActive(false);
+        }
+
+        void OpenPaint()
+        {
+            RefreshPaint();
+            paintPanel.SetActive(true);
+        }
+
+        void ChoosePaint(int index)
+        {
+            if (!G2Cosmetics.PaintOwned(index) && !G2Cosmetics.BuyPaint(index))
+            {
+                paintWalletText.text = "НЕ ХВАТАЕТ МОНЕТ: НУЖНО " + G2Cosmetics.PaintPrices[index] + " ◆";
+                paintWalletText.color = G2.Magenta;
+                return;
+            }
+
+            G2Cosmetics.SelectedPaint = index;
+            ApplyAppearance();
+            RefreshPaint();
+        }
+
+        void ChooseRim(int index)
+        {
+            if (!G2Cosmetics.RimOwned(index) && !G2Cosmetics.BuyRim(index))
+            {
+                paintWalletText.text = "НЕ ХВАТАЕТ МОНЕТ: НУЖНО " + G2Cosmetics.RimPrices[index] + " ◆";
+                paintWalletText.color = G2.Magenta;
+                return;
+            }
+
+            G2Cosmetics.SelectedRim = index;
+            ApplyAppearance();
+            RefreshPaint();
+        }
+
+        void ApplyAppearance()
+        {
+            if (Game2Manager.Instance != null) Game2Manager.Instance.RefreshAppearance();
+            RebuildCarPreviews();
+        }
+
+        void RefreshPaint()
+        {
+            if (paintPanel == null) return;
+
+            paintWalletText.text = "МОНЕТЫ: " + G2Wallet.Coins + " ◆";
+            paintWalletText.color = G2.Gold;
+
+            int selectedPaint = G2Cosmetics.SelectedPaint;
+            for (int i = 0; i < G2Cosmetics.PaintCount; i++)
+            {
+                bool owned = G2Cosmetics.PaintOwned(i);
+                bool active = i == selectedPaint;
+
+                Color color = i == 0 ? G2Cars.All[G2Cars.Selected].Body : G2Cosmetics.PaintColors[i];
+                paintSwatches[i].color = color;
+                paintFrames[i].color = active ? G2.Cyan : new Color(0.22f, 0.28f, 0.4f, 0.55f);
+                paintLabels[i].text = active ? "ВЫБРАНО" : (owned ? "ВЫБРАТЬ" : LabelWithPrice(G2Cosmetics.PaintPrices[i]));
+                paintLabels[i].color = active ? G2.Cyan : (owned ? SubText : G2.Gold);
+            }
+
+            int selectedRim = G2Cosmetics.SelectedRim;
+            for (int i = 0; i < G2Cosmetics.RimCount; i++)
+            {
+                bool owned = G2Cosmetics.RimOwned(i);
+                bool active = i == selectedRim;
+
+                rimSwatches[i].color = G2Cosmetics.RimColors[i];
+                rimFrames[i].color = active ? G2.Cyan : new Color(0.22f, 0.28f, 0.4f, 0.55f);
+                rimLabels[i].text = active ? "ВЫБРАНО" : (owned ? "ВЫБРАТЬ" : LabelWithPrice(G2Cosmetics.RimPrices[i]));
+                rimLabels[i].color = active ? G2.Cyan : (owned ? SubText : G2.Gold);
+            }
+
+            RebuildPaintPreview();
+        }
+
+        static string LabelWithPrice(int price)
+        {
+            return price <= 0 ? "БЕСПЛАТНО" : price + " ◆";
+        }
+
+        void RebuildPaintPreview()
+        {
+            if (paintPreview == null) return;
+
+            for (int i = paintPreview.childCount - 1; i >= 0; i--)
+            {
+                GameObject child = paintPreview.GetChild(i).gameObject;
+                child.SetActive(false);
+                Destroy(child);
+            }
+
+            CarSkin skin = G2Cars.All[G2Cars.Selected];
+            BuildCarPreview(paintPreview, skin, 90f, Vector2.zero, true, 200f);
+        }
+
+        void RebuildCarPreviews()
+        {
+            if (carPreviews == null) return;
+
+            Vector2 center = new Vector2(0.5f, 0.5f);
+            for (int i = 0; i < carPreviews.Length; i++)
+            {
+                if (carPreviews[i] == null) continue;
+                Transform preview = carPreviews[i].transform;
+
+                for (int c = preview.childCount - 1; c >= 0; c--)
+                {
+                    GameObject child = preview.GetChild(c).gameObject;
+                    child.SetActive(false);
+                    Destroy(child);
+                }
+
+                CarSkin skin = G2Cars.All[i];
+                BuildCarPreview(preview, skin, PreviewScale(skin.Kind), new Vector2(0f, 40f), i == G2Cars.Selected);
+            }
+        }
+
+        // ---------- Карточки усилений ----------
+
+        void BuildUpgrade(RectTransform root)
+        {
+            upgradePanel = MakePanel(root, "Upgrade", new Color(0.008f, 0.014f, 0.04f, 0.94f)).gameObject;
+            BlockPanel(upgradePanel);
+            Transform panel = upgradePanel.transform;
+            Vector2 center = new Vector2(0.5f, 0.5f);
+
+            var title = MakeText(panel, "Title", "УСИЛЕНИЕ", 96, G2.Cyan, center, center,
+                new Vector2(0f, 690f), new Vector2(1000f, 150f));
+            AddShadow(title, new Color(0f, 0.5f, 0.7f, 0.7f), new Vector2(0f, -6f));
+
+            MakeText(panel, "Sub", "ВЫБЕРИТЕ ОДНУ КАРТУ", 30, SubText, center, center,
+                new Vector2(0f, 590f), new Vector2(900f, 44f));
+
+            upgradeButtons = new UiButton[3];
+            for (int i = 0; i < 3; i++)
+            {
+                int index = i;
+                upgradeButtons[i] = MakeButton(panel, "Card" + i, "",
+                    new Vector2(0f, 380f - i * 215f), new Vector2(880f, 178f),
+                    () => ChooseUpgrade(index), 30);
+            }
+
+            upgradeTimer = MakeText(panel, "Timer", "", 30, FaintText, center, center,
+                new Vector2(0f, -300f), new Vector2(900f, 50f));
+
+            MakeText(panel, "Hint", "БОНУС ДЕЙСТВУЕТ СРАЗУ ПОСЛЕ ВЫБОРА", 24, FaintText,
+                center, center, new Vector2(0f, -360f), new Vector2(1000f, 44f));
+
+            upgradePanel.SetActive(false);
+        }
+
+        void ChooseUpgrade(int index)
+        {
+            if (Game2Manager.Instance != null) Game2Manager.Instance.PickUpgrade(index);
+        }
+
+        public void ShowUpgrade(bool show, UpgradeKind[] offer)
+        {
+            if (upgradePanel == null) return;
+
+            if (show && offer != null)
+            {
+                for (int i = 0; i < upgradeButtons.Length; i++)
+                {
+                    if (upgradeButtons[i] == null) continue;
+
+                    if (i >= offer.Length)
+                    {
+                        upgradeButtons[i].rect.gameObject.SetActive(false);
+                        continue;
+                    }
+
+                    UpgradeKind kind = offer[i];
+                    upgradeButtons[i].rect.gameObject.SetActive(true);
+                    upgradeButtons[i].label.text = G2Upgrade.Name(kind) + "\n" + G2Upgrade.Hint(kind);
+                    upgradeButtons[i].label.color = G2Upgrade.Color(kind);
+                }
+            }
+
+            upgradePanel.SetActive(show);
+        }
+
+        public void SetUpgradeTimer(float seconds)
+        {
+            if (upgradeTimer == null) return;
+
+            upgradeTimer.text = seconds > 0.05f
+                ? "АВТОВЫБОР ЧЕРЕЗ " + Mathf.CeilToInt(seconds) + " С"
+                : "ВЫБОР СЛУЧАЙНОЙ КАРТЫ";
+        }
+
         static float PreviewScale(VehicleKind kind)
         {
             switch (kind)
@@ -467,11 +783,34 @@ namespace FiveLineRace
             }
         }
 
-        /// <summary>Превью машины из тех же прямоугольников, что и в игре.</summary>
-        void BuildCarPreview(Transform parent, CarSkin skin, float scale, Vector2 offset)
+        /// <summary>
+        /// Превью машины из тех же прямоугольников, что и в игре.
+        /// Если задан <paramref name="fitHeight"/>, масштаб уменьшается так,
+        /// чтобы даже длинная фура поместилась в отведённое место.
+        /// </summary>
+        void BuildCarPreview(Transform parent, CarSkin skin, float scale, Vector2 offset,
+            bool cosmetic = false, float fitHeight = 0f)
         {
             Vector2 center = new Vector2(0.5f, 0.5f);
-            List<VehiclePart> parts = G2VehicleArt.Build(skin);
+            List<VehiclePart> parts = cosmetic
+                ? G2VehicleArt.Build(skin, G2Cosmetics.BodyFor(skin), G2Cosmetics.RimColor)
+                : G2VehicleArt.Build(skin);
+
+            if (fitHeight > 0f && parts.Count > 0)
+            {
+                float minY = float.MaxValue;
+                float maxY = float.MinValue;
+
+                for (int i = 0; i < parts.Count; i++)
+                {
+                    minY = Mathf.Min(minY, parts[i].Y - parts[i].H * 0.5f);
+                    maxY = Mathf.Max(maxY, parts[i].Y + parts[i].H * 0.5f);
+                }
+
+                float length = Mathf.Max(0.01f, maxY - minY);
+                scale = Mathf.Min(scale, fitHeight / length);
+                offset -= new Vector2(0f, (maxY + minY) * 0.5f * scale);
+            }
 
             for (int i = 0; i < parts.Count; i++)
             {
@@ -493,6 +832,7 @@ namespace FiveLineRace
 
         public void OpenCars()
         {
+            RebuildCarPreviews();
             RefreshCars();
             carsPanel.SetActive(true);
         }
@@ -523,13 +863,61 @@ namespace FiveLineRace
             if (Game2Manager.Instance != null) Game2Manager.Instance.StartRun();
         }
 
+        /// <summary>Кнопка «ЕЖЕДНЕВНЫЙ ЗАЕЗД» в главном меню.</summary>
+        void StartDaily()
+        {
+            if (G2Daily.PlayedToday)
+            {
+                menuPrompt.text = "ЗАЕЗД ДНЯ УЖЕ ПРОЙДЕН";
+                return;
+            }
+
+            if (Game2Manager.Instance != null) Game2Manager.Instance.StartDailyRun();
+        }
+
+        void RefreshDailyLabel()
+        {
+            if (dailyButton == null || dailyButton.label == null) return;
+
+            dailyButton.label.text = G2Daily.ButtonLabel();
+            dailyButton.label.color = G2Daily.PlayedToday ? FaintText : Color.white;
+        }
+
+        /// <summary>Показывает в HUD, что идёт ежедневный заезд.</summary>
+        public void ShowDailyMode(bool daily)
+        {
+            dailyMode = daily;
+            RefreshDailyLabel();
+        }
+
         public void CloseOverlays()
         {
             CancelNickEdit();
             if (recordsPanel != null) recordsPanel.SetActive(false);
             if (carsPanel != null) carsPanel.SetActive(false);
             if (settingsPanel != null) settingsPanel.SetActive(false);
+            if (paintPanel != null) paintPanel.SetActive(false);
             RefreshMenuCarLabel();
+            RefreshDailyLabel();
+        }
+
+        /// <summary>«Назад» с раскраски возвращает в гараж, а не в главное меню.</summary>
+        void ClosePaint()
+        {
+            if (paintPanel != null) paintPanel.SetActive(false);
+            RefreshCars();
+        }
+
+        /// <summary>Системный «назад»: с раскраски — в гараж, с остальных панелей — в меню.</summary>
+        public void BackFromOverlay()
+        {
+            if (paintPanel != null && paintPanel.activeSelf)
+            {
+                ClosePaint();
+                return;
+            }
+
+            CloseOverlays();
         }
 
         // ---------- Ник игрока ----------
@@ -778,7 +1166,8 @@ namespace FiveLineRace
             {
                 return (recordsPanel != null && recordsPanel.activeSelf)
                     || (carsPanel != null && carsPanel.activeSelf)
-                    || (settingsPanel != null && settingsPanel.activeSelf);
+                    || (settingsPanel != null && settingsPanel.activeSelf)
+                    || (paintPanel != null && paintPanel.activeSelf);
             }
         }
 
@@ -906,6 +1295,7 @@ namespace FiveLineRace
             }
 
             if (Game2Manager.Instance != null) Game2Manager.Instance.ApplySelectedCar();
+            RebuildCarPreviews();
             RefreshCars();
         }
 
@@ -1753,20 +2143,38 @@ namespace FiveLineRace
             }
         }
 
-        public void SetHud(int score, int best, int coins, float speed)
+        public void SetHud(int score, int best, int coins, float speed, bool daily = false)
         {
+            if (dailyMode) daily = true;
+
             scoreText.text = score + " М";
-            bestText.text = "РЕКОРД " + best + " М";
+            bestText.text = daily ? "ЗАЕЗД ДНЯ" : "РЕКОРД " + best + " М";
+            bestText.color = daily ? G2.Gold : SubText;
             coinText.text = "◆ " + coins;
             speedText.text = Mathf.RoundToInt(speed * 3.6f) + " КМ/Ч";
+        }
+
+        /// <summary>Комбо, слипстрим и усиления одной строкой. Пустая строка скрывает её.</summary>
+        public void SetStatus(string text)
+        {
+            if (statusText == null) return;
+
+            if (statusText.text != text) statusText.text = text;
+            statusText.gameObject.SetActive(!string.IsNullOrEmpty(text));
         }
 
         public void ShowMenu(bool show)
         {
             menuPanel.SetActive(show);
+            if (show)
+            {
+                RefreshDailyLabel();
+                if (menuPrompt != null) menuPrompt.text = "НАЖМИТЕ, ЧТОБЫ НАЧАТЬ";
+            }
         }
 
-        public void ShowCrash(bool show, int score, int best, int place = 0)
+        public void ShowCrash(bool show, int score, int best, int place = 0,
+            bool repeat = true, bool daily = false)
         {
             if (show)
             {
@@ -1775,7 +2183,9 @@ namespace FiveLineRace
                 crashTitle.color = G2.Magenta;
                 SetTitleShadow(new Color(0.45f, 0f, 0.25f, 0.8f));
                 crashScoreText.text = score + " М";
-                crashBestText.text = "РЕКОРД " + best + " М";
+                crashBestText.text = daily
+                    ? "ЗАЕЗД ДНЯ: " + score + " М"
+                    : "РЕКОРД " + best + " М";
                 highlightPlace = place;
 
                 if (place > 0)
@@ -1785,8 +2195,13 @@ namespace FiveLineRace
                 }
                 else
                 {
-                    crashPlaceText.text = string.Empty;
+                    crashPlaceText.text = daily ? "ПОПЫТКА ДНЯ ЗАЧТЕНА" : string.Empty;
                 }
+
+                crashPrompt.text = daily
+                    ? "ПОПРОБУЙТЕ СНОВА ЗАВТРА"
+                    : "НАЖМИТЕ, ЧТОБЫ ПОВТОРИТЬ";
+                crashPrompt.gameObject.SetActive(repeat);
 
                 RefreshNickLabel();
             }
@@ -1802,7 +2217,7 @@ namespace FiveLineRace
         /// Экран паузы: тот же экран, что после аварии, но с заголовком
         /// «ПАУЗА» и кнопками «ПРОДОЛЖИТЬ» / «ЗАВЕРШИТЬ».
         /// </summary>
-        public void ShowPause(bool show, int score, int best)
+        public void ShowPause(bool show, int score, int best, bool daily = false)
         {
             if (show)
             {
@@ -1811,7 +2226,7 @@ namespace FiveLineRace
                 crashTitle.color = G2.Cyan;
                 SetTitleShadow(new Color(0f, 0.5f, 0.7f, 0.7f));
                 crashScoreText.text = score + " М";
-                crashBestText.text = "РЕКОРД " + best + " М";
+                crashBestText.text = daily ? "ЗАЕЗД ДНЯ" : "РЕКОРД " + best + " М";
                 crashPlaceText.text = string.Empty;
                 highlightPlace = 0;
                 CancelNickEdit();
@@ -1841,6 +2256,7 @@ namespace FiveLineRace
             coinText.text = "◆ 0";
             speedText.text = "0 КМ/Ч";
             speedPop.color = new Color(1f, 1f, 1f, 0f);
+            SetStatus(string.Empty);
         }
 
         public void SetLives(int lives)
