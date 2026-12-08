@@ -45,16 +45,27 @@ namespace FiveLineRace
 
         public static readonly Color DefaultRim = new Color(0.82f, 0.86f, 0.92f);
         static Color rimPaint = DefaultRim;
+        static Color accentPaint = new Color(0.16f, 0.17f, 0.22f);
 
         public static List<VehiclePart> Build(CarSkin skin)
         {
-            return Build(skin, skin.Body, DefaultRim);
+            return Build(skin, skin.Body, DefaultRim, G2.Darken(skin.Body, 0.62f));
         }
 
         /// <summary>Сборка с косметикой: произвольный цвет кузова и дисков.</summary>
         public static List<VehiclePart> Build(CarSkin skin, Color body, Color rim)
         {
+            return Build(skin, body, rim, G2.Darken(body, 0.62f));
+        }
+
+        /// <summary>
+        /// Сборка с косметикой: кузов, диски и контрастный акцент
+        /// (полоса, крыша, крылья), чтобы светлые краски не сливались.
+        /// </summary>
+        public static List<VehiclePart> Build(CarSkin skin, Color body, Color rim, Color accent)
+        {
             rimPaint = rim;
+            accentPaint = accent;
             var parts = new List<VehiclePart>(36);
 
             switch (skin.Kind)
@@ -97,7 +108,7 @@ namespace FiveLineRace
             Add(parts, 0f, 0f, 0.98f, 2.2f, body);
             Add(parts, -0.54f, 0.46f, 0.12f, 0.18f, body);
             Add(parts, 0.54f, 0.46f, 0.12f, 0.18f, body);
-            Add(parts, 0f, 0.12f, 0.72f, 1.02f, G2.Darken(body, 0.62f));
+            Add(parts, 0f, 0.12f, 0.72f, 1.02f, accentPaint);
             Add(parts, 0f, 0.62f, 0.62f, 0.3f, G2.Glass);
             Add(parts, 0f, -0.62f, 0.62f, 0.26f, G2.Glass);
             Add(parts, -0.29f, 1.05f, 0.24f, 0.12f, Headlight);
@@ -148,8 +159,8 @@ namespace FiveLineRace
             Add(parts, 0f, 0f, 0.96f, 2.2f, body);
             Add(parts, 0f, 1.15f, 0.72f, 0.38f, body);
 
-            // Белая гоночная полоса.
-            Add(parts, 0f, 0.05f, 0.16f, 2.5f, new Color(0.96f, 0.96f, 0.98f));
+            // Гоночная полоса в контрастном акценте.
+            Add(parts, 0f, 0.05f, 0.16f, 2.5f, accentPaint);
 
             // Воздухозаборники по бокам.
             Add(parts, -0.38f, -0.15f, 0.14f, 0.42f, Dark);
@@ -184,9 +195,9 @@ namespace FiveLineRace
                 }
             }
 
-            // Крылья над колёсами.
-            Add(parts, -0.43f, 0.45f, 0.24f, 0.56f, G2.Darken(body, 0.82f));
-            Add(parts, 0.43f, 0.45f, 0.24f, 0.56f, G2.Darken(body, 0.82f));
+            // Крылья над колёсами в контрастном акценте.
+            Add(parts, -0.43f, 0.45f, 0.24f, 0.56f, accentPaint);
+            Add(parts, 0.43f, 0.45f, 0.24f, 0.56f, accentPaint);
 
             Add(parts, 0f, 0f, 0.72f, 1.4f, body);
             Add(parts, 0f, 0.74f, 0.6f, 0.22f, Dark);
@@ -222,7 +233,7 @@ namespace FiveLineRace
             Add(parts, 0f, -0.55f, 0.28f, 0.3f, body);
 
             Add(parts, 0f, 0f, 0.34f, 1.5f, body);
-            Add(parts, 0f, 0.18f, 0.42f, 0.42f, G2.Darken(body, 0.85f));
+            Add(parts, 0f, 0.18f, 0.42f, 0.42f, accentPaint);
             Add(parts, 0f, -0.36f, 0.34f, 0.44f, Dark);
 
             // Руль и выхлоп.
@@ -284,9 +295,9 @@ namespace FiveLineRace
             Add(parts, -0.68f, -1.12f, 0.08f, 0.28f, Dark);
             Add(parts, 0.68f, -1.12f, 0.08f, 0.28f, Dark);
 
-            // Белые акценты.
-            Add(parts, 0f, 0.55f, 0.1f, 0.6f, new Color(0.95f, 0.97f, 1f));
-            Add(parts, 0f, -0.55f, 0.1f, 0.3f, new Color(0.95f, 0.97f, 1f));
+            // Акценты в цвете кузова/краски.
+            Add(parts, 0f, 0.55f, 0.1f, 0.6f, accentPaint);
+            Add(parts, 0f, -0.55f, 0.1f, 0.3f, accentPaint);
         }
 
         // ---------- Средний грузовик ----------

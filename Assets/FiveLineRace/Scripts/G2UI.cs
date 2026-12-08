@@ -62,6 +62,7 @@ namespace FiveLineRace
         GameObject paintPanel;
         Text paintWalletText;
         Image[] paintSwatches;
+        Image[] paintAccentBars;
         Image[] paintFrames;
         Text[] paintLabels;
         Image[] rimSwatches;
@@ -505,7 +506,7 @@ namespace FiveLineRace
             preview.anchorMin = center;
             preview.anchorMax = center;
             preview.pivot = center;
-            preview.anchoredPosition = new Vector2(0f, 575f);
+            preview.anchoredPosition = new Vector2(0f, 570f);
             preview.sizeDelta = Vector2.zero;
             paintPreview = preview;
 
@@ -513,6 +514,7 @@ namespace FiveLineRace
                 new Vector2(0f, 438f), new Vector2(800f, 44f));
 
             paintSwatches = new Image[G2Cosmetics.PaintCount];
+            paintAccentBars = new Image[G2Cosmetics.PaintCount];
             paintFrames = new Image[G2Cosmetics.PaintCount];
             paintLabels = new Text[G2Cosmetics.PaintCount];
 
@@ -534,7 +536,9 @@ namespace FiveLineRace
                 MakeImage(cell, "Bg", new Color(0.04f, 0.06f, 0.11f, 0.98f),
                     center, center, Vector2.zero, new Vector2(149f, 126f));
                 paintSwatches[i] = MakeImage(cell, "Color", Color.white,
-                    center, center, new Vector2(0f, 14f), new Vector2(134f, 82f));
+                    center, center, new Vector2(0f, 18f), new Vector2(134f, 70f));
+                paintAccentBars[i] = MakeImage(cell, "Accent", Color.white,
+                    center, center, new Vector2(0f, -18f), new Vector2(134f, 12f));
                 paintLabels[i] = MakeText(cell, "Label", "", 18, Color.white,
                     center, center, new Vector2(0f, -46f), new Vector2(150f, 30f));
 
@@ -635,6 +639,10 @@ namespace FiveLineRace
 
                 Color color = i == 0 ? G2Cars.All[G2Cars.Selected].Body : G2Cosmetics.PaintColors[i];
                 paintSwatches[i].color = color;
+                if (paintAccentBars[i] != null)
+                {
+                    paintAccentBars[i].color = G2Cosmetics.AccentForPaint(i, G2Cars.All[G2Cars.Selected]);
+                }
                 paintFrames[i].color = active ? G2.Cyan : new Color(0.22f, 0.28f, 0.4f, 0.55f);
                 paintLabels[i].text = active ? "ВЫБРАНО" : (owned ? "ВЫБРАТЬ" : LabelWithPrice(G2Cosmetics.PaintPrices[i]));
                 paintLabels[i].color = active ? G2.Cyan : (owned ? SubText : G2.Gold);
@@ -672,7 +680,7 @@ namespace FiveLineRace
             }
 
             CarSkin skin = G2Cars.All[G2Cars.Selected];
-            BuildCarPreview(paintPreview, skin, 90f, Vector2.zero, true, 200f);
+            BuildCarPreview(paintPreview, skin, 90f, Vector2.zero, true, 230f);
         }
 
         void RebuildCarPreviews()
@@ -793,8 +801,10 @@ namespace FiveLineRace
         {
             Vector2 center = new Vector2(0.5f, 0.5f);
             List<VehiclePart> parts = cosmetic
-                ? G2VehicleArt.Build(skin, G2Cosmetics.BodyFor(skin), G2Cosmetics.RimColor)
-                : G2VehicleArt.Build(skin);
+                ? G2VehicleArt.Build(skin, G2Cosmetics.BodyFor(skin), G2Cosmetics.RimColor,
+                    G2Cosmetics.AccentFor(skin))
+                : G2VehicleArt.Build(skin, skin.Body, G2VehicleArt.DefaultRim,
+                    G2Cosmetics.FactoryAccent(skin));
 
             if (fitHeight > 0f && parts.Count > 0)
             {

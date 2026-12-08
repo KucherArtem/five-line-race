@@ -59,6 +59,11 @@ namespace FiveLineRace
         int crashRecordId;
         bool pressConsumed;
 
+        // Тап по бокам для «междурядья» засчитываем только после нового
+        // нажатия уже в заезде: иначе отпускание кнопки «НАЧАТЬ» включало
+        // спецприём мотоцикла сразу на старте.
+        bool splitTapArmed;
+
         // Сид заезда: обычный заезд случайный, ежедневный — общий для всех.
         System.Random runRng = new System.Random();
         bool dailyRun;
@@ -234,10 +239,16 @@ namespace FiveLineRace
                 // «Междурядье» включается коротким тапом по левой или правой части
                 // экрана. Ждём отпускания и проверяем, что это не свайп: иначе
                 // каждое перестроение сначала включало бы, а потом отменяло режим.
-                if (abilityKind == AbilityKind.Split && Input2D.Released && !pointerOnButton &&
-                    Input2D.SwipeX == 0 && Input2D.SwipeY == 0 && IsSideTap(Input2D.Position))
+                if (Input2D.Pressed && !pointerOnButton) splitTapArmed = true;
+
+                if (Input2D.Released)
                 {
-                    ActivateAbility();
+                    bool sideTap = abilityKind == AbilityKind.Split && splitTapArmed &&
+                        !pointerOnButton && Input2D.SwipeX == 0 && Input2D.SwipeY == 0 &&
+                        IsSideTap(Input2D.Position);
+
+                    splitTapArmed = false;
+                    if (sideTap) ActivateAbility();
                 }
 
                 baseSpeed = Mathf.MoveTowards(baseSpeed, G2.MaxSpeed, G2.Acceleration * dt);
@@ -1304,6 +1315,7 @@ namespace FiveLineRace
             abilityTotal = G2Ability.Duration(abilityKind);
             abilityLeft = abilityTotal;
             airLaneChanges = 0;
+            Debug.Log("[FiveLineRace] Спецприём: " + abilityKind + " на " + Distance.ToString("0") + " м");
 
             switch (abilityKind)
             {
@@ -1402,6 +1414,7 @@ namespace FiveLineRace
             abilityLeft = 0f;
             abilityTotal = 0f;
             airLaneChanges = 0;
+            splitTapArmed = false;
             cooldownLeft = 0f;
             cooldownTotal = G2Ability.Cooldown(abilityKind);
 

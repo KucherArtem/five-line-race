@@ -16,21 +16,37 @@ namespace FiveLineRace
         public static readonly string[] PaintNames =
         {
             "ЗАВОДСКАЯ", "ЖЕМЧУГ", "НЕОН", "ЗОЛОТО", "МАГЕНТА",
-            "КИСЛОТА", "ФИОЛЕТ", "УГОЛЬ", "ОРАНЖ", "МЯТА"
+            "КИСЛОТА", "ФИОЛЕТ", "УГОЛЬ", "ЛАЗУРЬ", "МЯТА"
         };
 
+        // Кузов + контрастный акцент (полоса, крыша, крылья). Акцент не даёт
+        // светлым краскам растворяться на светлых машинах и наоборот.
         public static readonly Color[] PaintColors =
         {
             new Color(1f, 0.33f, 0.12f),
-            new Color(0.96f, 0.97f, 1f),
-            new Color(0.10f, 0.88f, 1f),
-            new Color(1f, 0.74f, 0.16f),
-            new Color(1f, 0.16f, 0.56f),
-            new Color(0.42f, 0.95f, 0.35f),
-            new Color(0.62f, 0.32f, 1f),
-            new Color(0.10f, 0.11f, 0.15f),
-            new Color(1f, 0.36f, 0.08f),
-            new Color(0.25f, 1f, 0.72f)
+            new Color(0.97f, 0.96f, 0.93f),
+            new Color(0.05f, 0.90f, 1f),
+            new Color(1f, 0.78f, 0.10f),
+            new Color(1f, 0.10f, 0.52f),
+            new Color(0.72f, 1f, 0.12f),
+            new Color(0.56f, 0.20f, 1f),
+            new Color(0.13f, 0.14f, 0.19f),
+            new Color(0.10f, 0.42f, 1f),
+            new Color(0.10f, 1f, 0.68f)
+        };
+
+        public static readonly Color[] PaintAccents =
+        {
+            new Color(0.16f, 0.17f, 0.22f),
+            new Color(0.16f, 0.17f, 0.22f),
+            new Color(0.02f, 0.14f, 0.26f),
+            new Color(0.22f, 0.12f, 0.01f),
+            new Color(0.20f, 0.01f, 0.08f),
+            new Color(0.09f, 0.18f, 0.01f),
+            new Color(0.95f, 0.92f, 1f),
+            new Color(0.85f, 0.89f, 0.97f),
+            new Color(0.90f, 0.95f, 1f),
+            new Color(0.01f, 0.18f, 0.11f)
         };
 
         public static readonly int[] PaintPrices =
@@ -124,6 +140,36 @@ namespace FiveLineRace
         {
             int index = SelectedPaint;
             return index == 0 ? skin.Body : PaintColors[index];
+        }
+
+        /// <summary>Контрастный акцент для выбранной краски.</summary>
+        public static Color AccentFor(CarSkin skin)
+        {
+            int index = SelectedPaint;
+            return index == 0 ? FactoryAccent(skin) : PaintAccents[index];
+        }
+
+        /// <summary>Акцент конкретной краски — для образцов в палитре.</summary>
+        public static Color AccentForPaint(int index, CarSkin skin)
+        {
+            return index == 0 ? FactoryAccent(skin) : PaintAccents[index];
+        }
+
+        /// <summary>Заводской второй тон, чтобы машина без покраски не менялась.</summary>
+        public static Color FactoryAccent(CarSkin skin)
+        {
+            switch (skin.Kind)
+            {
+                case VehicleKind.Ferrari:
+                case VehicleKind.Formula:
+                    return new Color(0.95f, 0.97f, 1f);
+                case VehicleKind.Quad:
+                    return G2.Darken(skin.Body, 0.82f);
+                case VehicleKind.Motorcycle:
+                    return G2.Darken(skin.Body, 0.85f);
+                default:
+                    return G2.Darken(skin.Body, 0.62f);
+            }
         }
 
         public static Color RimColor
