@@ -77,6 +77,21 @@ namespace FiveLineRace
         public static readonly Color ManholeSlow = new Color(0.22f, 0.95f, 0.48f);
         public static readonly Color ManholeFast = new Color(1f, 0.24f, 0.32f);
 
+        // --- Детали дороги и города ---
+        public static readonly Color AsphaltWear = new Color(0.15f, 0.158f, 0.21f);
+        public static readonly Color AsphaltPatch = new Color(0.192f, 0.2f, 0.262f);
+        public static readonly Color RoadGlow = new Color(0.185f, 0.192f, 0.25f);
+        public static readonly Color Curb = new Color(0.28f, 0.30f, 0.38f);
+        public static readonly Color RoadStud = new Color(0.93f, 0.9f, 0.72f);
+        public static readonly Color Crosswalk = new Color(0.6f, 0.65f, 0.76f);
+        public static readonly Color BuildingFar = new Color(0.095f, 0.105f, 0.185f);
+        public static readonly Color WindowFar = new Color(0.2f, 0.25f, 0.44f);
+        public static readonly Color TreeDark = new Color(0.09f, 0.25f, 0.16f);
+        public static readonly Color TreeLight = new Color(0.12f, 0.33f, 0.21f);
+        public static readonly Color Awning = new Color(0.52f, 0.14f, 0.27f);
+        public static readonly Color NeonGreen = new Color(0.36f, 1f, 0.55f);
+        public static readonly Color NeonViolet = new Color(0.6f, 0.4f, 1f);
+
         public static readonly Color[] TrafficColors =
         {
             new Color(0.20f, 0.55f, 1.00f),
@@ -95,6 +110,15 @@ namespace FiveLineRace
         public static Color Darken(Color c, float k)
         {
             return new Color(c.r * k, c.g * k, c.b * k, c.a);
+        }
+
+        public static Color Lighten(Color c, float k)
+        {
+            return new Color(
+                Mathf.Lerp(c.r, 1f, k),
+                Mathf.Lerp(c.g, 1f, k),
+                Mathf.Lerp(c.b, 1f, k),
+                c.a);
         }
     }
 
