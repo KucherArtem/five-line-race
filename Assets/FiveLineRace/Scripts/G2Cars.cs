@@ -50,13 +50,13 @@ namespace FiveLineRace
         public static readonly CarSkin[] All =
         {
             new CarSkin("НЕОН",      VehicleKind.Car,         new Color(1f, 0.33f, 0.12f),     0,    0.46f, 1.02f),
-            new CarSkin("ПОЛИЦИЯ",   VehicleKind.Police,      new Color(0.92f, 0.94f, 0.97f),  250,  0.46f, 1.02f),
-            new CarSkin("СПОРТКАР",   VehicleKind.Ferrari,     new Color(0.92f, 0.08f, 0.12f),  600,  0.48f, 1.06f),
-            new CarSkin("КВАДРО",    VehicleKind.Quad,        new Color(0.46f, 0.86f, 0.24f),  1000, 0.46f, 0.84f),
-            new CarSkin("МОТОЦИКЛ",  VehicleKind.Motorcycle,  new Color(1f, 0.78f, 0.2f),      1500, 0.32f, 0.95f),
-            new CarSkin("ФОРМУЛА",   VehicleKind.Formula,     new Color(0.14f, 0.78f, 1f),     2000, 0.62f, 1.18f),
-            new CarSkin("ГРУЗОВИК",  VehicleKind.TruckMedium, new Color(0.25f, 0.55f, 1f),     3000, 0.62f, 1.70f),
-            new CarSkin("ФУРА",      VehicleKind.TruckLong,   new Color(0.72f, 0.33f, 1f),     4000, 0.64f, 2.05f)
+            new CarSkin("ПОЛИЦИЯ",   VehicleKind.Police,      new Color(0.92f, 0.94f, 0.97f),  300,  0.46f, 1.02f),
+            new CarSkin("СПОРТКАР",   VehicleKind.Ferrari,     new Color(0.92f, 0.08f, 0.12f),  800,  0.48f, 1.06f),
+            new CarSkin("КВАДРО",    VehicleKind.Quad,        new Color(0.46f, 0.86f, 0.24f),  1500, 0.46f, 0.84f),
+            new CarSkin("МОТОЦИКЛ",  VehicleKind.Motorcycle,  new Color(1f, 0.78f, 0.2f),      2500, 0.32f, 0.95f),
+            new CarSkin("ФОРМУЛА",   VehicleKind.Formula,     new Color(0.14f, 0.78f, 1f),     4000, 0.62f, 1.18f),
+            new CarSkin("ГРУЗОВИК",  VehicleKind.TruckMedium, new Color(0.25f, 0.55f, 1f),     6000, 0.62f, 1.70f),
+            new CarSkin("ФУРА",      VehicleKind.TruckLong,   new Color(0.72f, 0.33f, 1f),     8500, 0.64f, 2.05f)
         };
 
         /// <summary>Индекс выбранной машины (0, если сохранённого значения нет).</summary>

@@ -93,6 +93,7 @@ namespace FiveLineRace
         // --- Способность текущей машины ---
         AbilityKind abilityKind;
         AbilityFx2D abilityFx;
+        UpgradeFx2D upgradeFx;
         bool abilityOn;
         float abilityLeft;
         float abilityTotal;
@@ -133,6 +134,10 @@ namespace FiveLineRace
 
             Best = PlayerPrefs.GetInt(BestKey, 0);
 
+            // После повышения порогов выбранная машина могла снова стать
+            // закрытой — тогда возвращаемся к первой, чтобы не ездить на ней.
+            if (!G2Cars.IsUnlocked(G2Cars.Selected, Best)) G2Cars.Select(0, Best);
+
             SetupCamera();
             G2Audio.Init(gameObject);
             G2Visuals.WarmupManholes();
@@ -151,6 +156,9 @@ namespace FiveLineRace
             cooldownTotal = G2Ability.Cooldown(abilityKind);
             abilityFx = carRoot.AddComponent<AbilityFx2D>();
             abilityFx.Bind(visual.transform, G2Cars.All[carId]);
+
+            upgradeFx = carRoot.AddComponent<UpgradeFx2D>();
+            upgradeFx.Bind(visual.transform, G2Cars.All[carId]);
 
             slipFx = carRoot.AddComponent<SlipFx2D>();
             slipFx.Build(carRoot.transform);
@@ -362,6 +370,20 @@ namespace FiveLineRace
             shake.BasePosition = new Vector3(camX, 0f, -10f);
         }
 
+        /// <summary>
+        /// Запоминает лучший результат. Вызывается и при аварии, и при
+        /// добровольном завершении заезда, иначе рекорд не растёт и машины
+        /// не открываются, если игрок сам нажал «ЗАВЕРШИТЬ».
+        /// </summary>
+        void CommitBest()
+        {
+            if (Score <= Best) return;
+
+            Best = Score;
+            PlayerPrefs.SetInt(BestKey, Best);
+            PlayerPrefs.Save();
+        }
+
         void Crash()
         {
             if (State != Game2State.Playing) return;
@@ -378,9 +400,7 @@ namespace FiveLineRace
             State = Game2State.Crashed;
             crashTime = Time.unscaledTime;
 
-            Best = Mathf.Max(Best, Score);
-            PlayerPrefs.SetInt(BestKey, Best);
-            PlayerPrefs.Save();
+            CommitBest();
 
             crashPlace = G2Records.Submit(G2Nick.Value, Score, Mathf.FloorToInt(Distance), Coins, out crashRecordId);
 
@@ -540,7 +560,10 @@ namespace FiveLineRace
 
             // Если игрок вышел из ежедневного заезда до аварии,
             // попытка всё равно считается использованной.
+            // Если игрок сам завершил заезд, результат тоже должен попасть
+            // в рекорд: иначе открытие машин «терялось».
             SubmitDailyIfNeeded();
+            CommitBest();
             G2Wallet.Flush();
 
             ClearSpawned();
@@ -627,6 +650,7 @@ namespace FiveLineRace
 
             abilityKind = G2Ability.Of(G2Cars.All[id].Kind);
             if (abilityFx != null) abilityFx.Bind(visual.transform, G2Cars.All[id]);
+            if (upgradeFx != null) upgradeFx.Bind(visual.transform, G2Cars.All[id]);
             ResetAbilityState();
             if (ui != null)
             {
@@ -664,6 +688,7 @@ namespace FiveLineRace
             upgradeOffer = null;
 
             if (slipFx != null) slipFx.SetActive(false);
+            if (upgradeFx != null) upgradeFx.Clear();
             if (ui != null) ui.SetStatus(string.Empty);
         }
 
@@ -871,6 +896,8 @@ namespace FiveLineRace
                     doubleScoreLeft = G2Upgrade.Duration(kind);
                     break;
             }
+
+            if (upgradeFx != null) upgradeFx.Play(kind);
         }
 
         // ---------- Случайность заезда ----------
