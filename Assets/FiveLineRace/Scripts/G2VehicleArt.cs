@@ -15,14 +15,28 @@ namespace FiveLineRace
         public readonly float H;
         public readonly Color Color;
 
-        public VehiclePart(float x, float y, float w, float h, Color color)
+        /// <summary>Мягкая деталь: рисуется полупрозрачной текстурой (тень).</summary>
+        public readonly bool Soft;
+
+        public VehiclePart(float x, float y, float w, float h, Color color, bool soft = false)
         {
             X = x;
             Y = y;
             W = w;
             H = h;
             Color = color;
+            Soft = soft;
         }
+    }
+
+    /// <summary>Тип гражданского кузова в потоке.</summary>
+    public enum TrafficBody
+    {
+        Sedan,
+        Hatchback,
+        Van,
+        Pickup,
+        Taxi
     }
 
     /// <summary>
@@ -55,6 +69,9 @@ namespace FiveLineRace
         public static readonly Color DefaultRim = new Color(0.70f, 0.74f, 0.82f);
         static Color rimPaint = DefaultRim;
         static Color accentPaint = new Color(0.16f, 0.17f, 0.22f);
+        static Color cargoPaint = G2.Cargo;
+        // Мягкая тень: тёмная, без подсветки, с плавным краем.
+        static readonly Color ShadowSoft = new Color(0.045f, 0.05f, 0.09f, 0.7f);
 
         public static List<VehiclePart> Build(CarSkin skin)
         {
@@ -75,6 +92,7 @@ namespace FiveLineRace
         {
             rimPaint = rim;
             accentPaint = accent;
+            cargoPaint = G2.Cargo;
             var parts = new List<VehiclePart>(48);
 
             switch (skin.Kind)
@@ -95,21 +113,44 @@ namespace FiveLineRace
         /// <summary>Гражданская легковушка для потока (тот же рисунок, свой цвет).</summary>
         public static List<VehiclePart> BuildCivilian(Color body)
         {
+            return BuildCivilian(body, TrafficBody.Sedan);
+        }
+
+        /// <summary>Гражданский транспорт: несколько разных силуэтов для потока.</summary>
+        public static List<VehiclePart> BuildCivilian(Color body, TrafficBody kind)
+        {
             rimPaint = DefaultRim;
             accentPaint = G2.Darken(body, 0.58f);
+            cargoPaint = G2.Cargo;
 
-            var parts = new List<VehiclePart>(48);
-            BuildCar(parts, body);
+            var parts = new List<VehiclePart>(56);
+
+            switch (kind)
+            {
+                case TrafficBody.Hatchback: BuildHatchback(parts, body); break;
+                case TrafficBody.Van: BuildVan(parts, body); break;
+                case TrafficBody.Pickup: BuildPickup(parts, body); break;
+                case TrafficBody.Taxi: BuildTaxi(parts, body); break;
+                default: BuildCar(parts, body); break;
+            }
+
             return parts;
         }
 
         /// <summary>Грузовик потока: цветная кабина и серый кузов.</summary>
         public static List<VehiclePart> BuildCargoTruck(Color cab)
         {
+            return BuildCargoTruck(cab, G2.Cargo);
+        }
+
+        /// <summary>Грузовик потока с произвольным цветом кузова.</summary>
+        public static List<VehiclePart> BuildCargoTruck(Color cab, Color cargo)
+        {
             rimPaint = DefaultRim;
             accentPaint = G2.Darken(cab, 0.58f);
+            cargoPaint = cargo;
 
-            var parts = new List<VehiclePart>(48);
+            var parts = new List<VehiclePart>(64);
             BuildTruckMedium(parts, cab);
             return parts;
         }
@@ -119,10 +160,29 @@ namespace FiveLineRace
             parts.Add(new VehiclePart(x, y, w, h, color));
         }
 
-        /// <summary>Мягкая тень под кузовом — даёт объём, но не подсвечивает машину.</summary>
+        static void AddSoft(List<VehiclePart> parts, float x, float y, float w, float h, Color color)
+        {
+            parts.Add(new VehiclePart(x, y, w, h, color, true));
+        }
+
+        /// <summary>
+        /// Мягкая тень под кузовом: плавный овал, а не чёрный прямоугольник.
+        /// Подсветки нет — только затемнение асфальта под машиной.
+        /// </summary>
         static void GroundShadow(List<VehiclePart> parts, float w, float h)
         {
-            Add(parts, 0.04f, -0.05f, w + 0.08f, h + 0.08f, Shadow);
+            AddSoft(parts, 0.03f, -0.06f, w + 0.44f, h + 0.5f, ShadowSoft);
+        }
+
+        /// <summary>Инструментальный бокс на борту грузовика: корпус, крышка и замок.</summary>
+        static void ToolBox(List<VehiclePart> parts, float x, float y, float w, float h)
+        {
+            Color body = G2.Darken(Steel, 0.52f);
+            Add(parts, x, y, w, h, body);
+            Add(parts, x, y + h * 0.5f - 0.035f, w * 1.18f, 0.07f, G2.Darken(Steel, 0.32f));
+            Add(parts, x, y - h * 0.5f + 0.03f, w * 1.05f, 0.05f, Deep);
+            Add(parts, x + Mathf.Sign(x) * (w * 0.5f - 0.015f), y, 0.035f, h * 0.42f, Deep);
+            Add(parts, x, y, 0.035f, h * 0.62f, G2.Lighten(Steel, 0.12f));
         }
 
         /// <summary>Колесо с диском и ступицей.</summary>
@@ -203,7 +263,186 @@ namespace FiveLineRace
             Add(parts, 0f, -1.12f, 0.2f, 0.06f, Plate);
         }
 
-        // ---------- Полицейская машина ----------
+        // ---------- Хэтчбек ----------
+
+        static void BuildHatchback(List<VehiclePart> parts, Color body)
+        {
+            Color darkBody = G2.Darken(body, 0.55f);
+            Color panel = G2.Darken(body, 0.86f);
+            Color shade = G2.Darken(body, 0.72f);
+
+            GroundShadow(parts, 0.94f, 1.92f);
+            Wheels(parts, 0.47f, 0.56f, 0.16f, 0.42f);
+
+            // Короткий кузов с покатой кормой.
+            Add(parts, 0f, 0f, 0.94f, 1.92f, body);
+            Add(parts, -0.44f, 0f, 0.06f, 1.34f, shade);
+            Add(parts, 0.44f, 0f, 0.06f, 1.34f, shade);
+            Add(parts, 0f, 0.93f, 0.86f, 0.08f, darkBody);
+            Add(parts, 0f, -0.93f, 0.86f, 0.08f, darkBody);
+            Add(parts, 0f, 0.66f, 0.68f, 0.36f, panel);
+            Add(parts, 0f, 0.66f, 0.022f, 0.34f, shade);
+            Add(parts, 0f, -0.72f, 0.72f, 0.26f, panel);
+            Add(parts, 0f, -0.72f, 0.5f, 0.06f, Dark);
+
+            // Крыша, стёкла и стойки.
+            Add(parts, 0f, 0.02f, 0.68f, 0.88f, accentPaint);
+            Add(parts, 0f, 0.44f, 0.58f, 0.3f, G2.Glass);
+            Add(parts, 0f, -0.48f, 0.54f, 0.3f, G2.Glass);
+            Add(parts, -0.375f, 0f, 0.05f, 0.38f, G2.Glass);
+            Add(parts, 0.375f, 0f, 0.05f, 0.38f, G2.Glass);
+
+            // Зеркала и ручки.
+            Add(parts, -0.48f, 0.34f, 0.06f, 0.13f, Dark);
+            Add(parts, 0.48f, 0.34f, 0.06f, 0.13f, Dark);
+            Add(parts, -0.52f, 0.35f, 0.11f, 0.18f, body);
+            Add(parts, 0.52f, 0.35f, 0.11f, 0.18f, body);
+            Add(parts, -0.405f, -0.12f, 0.06f, 0.11f, Plate);
+            Add(parts, 0.405f, -0.12f, 0.06f, 0.11f, Plate);
+
+            // Свет и номер.
+            Add(parts, -0.28f, 0.91f, 0.23f, 0.11f, Headlight);
+            Add(parts, 0.28f, 0.91f, 0.23f, 0.11f, Headlight);
+            Add(parts, 0f, -0.88f, 0.2f, 0.09f, G2.Tail);
+            Add(parts, -0.27f, -0.9f, 0.2f, 0.09f, G2.Tail);
+            Add(parts, 0.27f, -0.9f, 0.2f, 0.09f, G2.Tail);
+            Add(parts, 0f, -0.99f, 0.18f, 0.055f, Plate);
+        }
+
+        // ---------- Фургон ----------
+
+        static void BuildVan(List<VehiclePart> parts, Color body)
+        {
+            Color darkBody = G2.Darken(body, 0.55f);
+            Color panel = G2.Darken(body, 0.86f);
+            Color shade = G2.Darken(body, 0.72f);
+
+            GroundShadow(parts, 1.04f, 2.35f);
+            Wheels(parts, 0.5f, 0.74f, 0.17f, 0.46f);
+
+            // Высокий прямоугольный кузов.
+            Add(parts, 0f, 0f, 1.04f, 2.35f, body);
+            Add(parts, -0.49f, -0.02f, 0.06f, 1.72f, shade);
+            Add(parts, 0.49f, -0.02f, 0.06f, 1.72f, shade);
+            Add(parts, 0f, 1.14f, 0.98f, 0.09f, darkBody);
+            Add(parts, 0f, -1.14f, 0.98f, 0.09f, darkBody);
+
+            // Короткий капот и решётка.
+            Add(parts, 0f, 0.85f, 0.8f, 0.32f, panel);
+            Add(parts, 0f, 0.85f, 0.022f, 0.3f, shade);
+            Add(parts, 0f, 1.05f, 0.56f, 0.06f, Dark);
+            Add(parts, 0f, 0.9f, 0.34f, 0.045f, Dark);
+
+            // Крыша фургона с рёбрами жёсткости.
+            Add(parts, 0f, -0.3f, 0.86f, 1.5f, accentPaint);
+            Add(parts, 0f, -0.75f, 0.86f, 0.035f, G2.Darken(accentPaint, 0.65f));
+            Add(parts, 0f, -0.25f, 0.86f, 0.035f, G2.Darken(accentPaint, 0.65f));
+            Add(parts, 0f, 0.25f, 0.86f, 0.035f, G2.Darken(accentPaint, 0.65f));
+
+            // Лобовое и передние боковые стёкла.
+            Add(parts, 0f, 0.66f, 0.7f, 0.3f, G2.Glass);
+            Add(parts, -0.4f, 0.55f, 0.05f, 0.3f, G2.Glass);
+            Add(parts, 0.4f, 0.55f, 0.05f, 0.3f, G2.Glass);
+
+            // Задние двери: шов и ручки.
+            Add(parts, 0f, -1.02f, 0.03f, 0.5f, darkBody);
+            Add(parts, -0.16f, -0.86f, 0.08f, 0.04f, Plate);
+            Add(parts, 0.16f, -0.86f, 0.08f, 0.04f, Plate);
+
+            // Зеркала на ножках.
+            Add(parts, -0.52f, 0.6f, 0.05f, 0.16f, Deep);
+            Add(parts, 0.52f, 0.6f, 0.05f, 0.16f, Deep);
+            Add(parts, -0.58f, 0.66f, 0.12f, 0.16f, body);
+            Add(parts, 0.58f, 0.66f, 0.12f, 0.16f, body);
+
+            // Фары, стопы и номер.
+            Add(parts, -0.3f, 1.1f, 0.24f, 0.12f, Headlight);
+            Add(parts, 0.3f, 1.1f, 0.24f, 0.12f, Headlight);
+            Add(parts, 0f, -1.07f, 0.62f, 0.05f, G2.Tail);
+            Add(parts, -0.3f, -1.1f, 0.22f, 0.1f, G2.Tail);
+            Add(parts, 0.3f, -1.1f, 0.22f, 0.1f, G2.Tail);
+            Add(parts, 0f, -1.19f, 0.2f, 0.06f, Plate);
+        }
+
+        // ---------- Пикап ----------
+
+        static void BuildPickup(List<VehiclePart> parts, Color body)
+        {
+            Color darkBody = G2.Darken(body, 0.55f);
+            Color panel = G2.Darken(body, 0.86f);
+            Color shade = G2.Darken(body, 0.72f);
+            Color bed = new Color(0.12f, 0.13f, 0.18f);
+
+            GroundShadow(parts, 0.98f, 2.28f);
+            Wheels(parts, 0.47f, 0.7f, 0.16f, 0.44f);
+
+            // Кабина.
+            Add(parts, 0f, 0.42f, 0.98f, 1.42f, body);
+            Add(parts, -0.46f, 0.42f, 0.06f, 1f, shade);
+            Add(parts, 0.46f, 0.42f, 0.06f, 1f, shade);
+            Add(parts, 0f, 1.1f, 0.9f, 0.09f, darkBody);
+            Add(parts, 0f, 0.94f, 0.74f, 0.3f, panel);
+            Add(parts, 0f, 0.94f, 0.022f, 0.28f, shade);
+
+            // Крыша и стёкла.
+            Add(parts, 0f, 0.34f, 0.7f, 0.8f, accentPaint);
+            Add(parts, 0f, 0.64f, 0.6f, 0.3f, G2.Glass);
+            Add(parts, 0f, 0.02f, 0.56f, 0.24f, G2.Glass);
+            Add(parts, -0.385f, 0.32f, 0.05f, 0.36f, G2.Glass);
+            Add(parts, 0.385f, 0.32f, 0.05f, 0.36f, G2.Glass);
+
+            // Зеркала и ручки.
+            Add(parts, -0.5f, 0.56f, 0.06f, 0.13f, Dark);
+            Add(parts, 0.5f, 0.56f, 0.06f, 0.13f, Dark);
+            Add(parts, -0.54f, 0.57f, 0.11f, 0.18f, body);
+            Add(parts, 0.54f, 0.57f, 0.11f, 0.18f, body);
+            Add(parts, -0.415f, 0.22f, 0.06f, 0.11f, Plate);
+            Add(parts, 0.415f, 0.22f, 0.06f, 0.11f, Plate);
+
+            // Открытый кузов: тёмный пол, борта и задний борт.
+            Add(parts, 0f, -0.88f, 0.92f, 0.78f, bed);
+            Add(parts, 0f, -0.88f, 0.72f, 0.6f, G2.Darken(bed, 0.8f));
+            Add(parts, -0.44f, -0.86f, 0.09f, 0.8f, body);
+            Add(parts, 0.44f, -0.86f, 0.09f, 0.8f, body);
+            Add(parts, -0.44f, -0.86f, 0.05f, 0.76f, shade);
+            Add(parts, 0.44f, -0.86f, 0.05f, 0.76f, shade);
+            Add(parts, 0f, -0.5f, 0.9f, 0.08f, darkBody);
+            Add(parts, 0f, -1.24f, 0.92f, 0.12f, body);
+            Add(parts, 0f, -1.24f, 0.92f, 0.04f, shade);
+
+            // Груз в кузове: коробка с креплением.
+            Add(parts, 0f, -0.95f, 0.5f, 0.4f, G2.Darken(G2.Cargo, 0.8f));
+            Add(parts, 0f, -0.95f, 0.52f, 0.05f, G2.Darken(G2.Cargo, 0.62f));
+            Add(parts, 0f, -0.95f, 0.05f, 0.42f, G2.Darken(G2.Cargo, 0.55f));
+
+            // Свет и номера.
+            Add(parts, -0.29f, 1.07f, 0.24f, 0.12f, Headlight);
+            Add(parts, 0.29f, 1.07f, 0.24f, 0.12f, Headlight);
+            Add(parts, -0.32f, -1.27f, 0.2f, 0.09f, G2.Tail);
+            Add(parts, 0.32f, -1.27f, 0.2f, 0.09f, G2.Tail);
+            Add(parts, 0f, -1.32f, 0.18f, 0.055f, Plate);
+        }
+
+        // ---------- Такси ----------
+
+        static void BuildTaxi(List<VehiclePart> parts, Color body)
+        {
+            BuildCar(parts, body);
+
+            // Шашка такси на крыше.
+            Add(parts, 0f, 0.12f, 0.36f, 0.2f, new Color(0.06f, 0.07f, 0.1f));
+            Add(parts, 0f, 0.12f, 0.3f, 0.13f, new Color(1f, 0.92f, 0.55f));
+
+            // Шахматная полоса по обоим бортам.
+            for (int i = 0; i < 7; i++)
+            {
+                float y = -0.62f + i * 0.17f;
+                Color cell = i % 2 == 0 ? Plate : Dark;
+                Add(parts, -0.495f, y, 0.05f, 0.11f, cell);
+                Add(parts, 0.495f, y, 0.05f, 0.11f, cell);
+            }
+        }
+
 
         static void BuildPolice(List<VehiclePart> parts, Color body)
         {
@@ -527,15 +766,20 @@ namespace FiveLineRace
             Add(parts, 0.72f, 1.7f, 0.13f, 0.09f, Metal);
 
             // Кузов с рёбрами и стойками.
-            Add(parts, 0f, -0.55f, 1.3f, 1.9f, G2.Cargo);
+            Add(parts, 0f, -0.55f, 1.3f, 1.9f, cargoPaint);
             Add(parts, 0f, 0.44f, 1.3f, 0.05f, Dark);
             Add(parts, 0f, 0.74f, 0.98f, 0.06f, Dark);
-            Add(parts, 0f, -0.1f, 1.3f, 0.035f, G2.Darken(G2.Cargo, 0.82f));
-            Add(parts, 0f, -0.55f, 1.3f, 0.035f, G2.Darken(G2.Cargo, 0.78f));
-            Add(parts, 0f, -1.0f, 1.3f, 0.035f, G2.Darken(G2.Cargo, 0.78f));
-            Add(parts, -0.42f, -0.55f, 0.04f, 1.86f, G2.Darken(G2.Cargo, 0.72f));
-            Add(parts, 0.42f, -0.55f, 0.04f, 1.86f, G2.Darken(G2.Cargo, 0.72f));
-            Add(parts, 0f, -0.55f, 0.03f, 1.8f, G2.Darken(G2.Cargo, 0.8f));
+            Add(parts, 0f, -0.1f, 1.3f, 0.035f, G2.Darken(cargoPaint, 0.82f));
+            Add(parts, 0f, -0.55f, 1.3f, 0.035f, G2.Darken(cargoPaint, 0.78f));
+            Add(parts, 0f, -1.0f, 1.3f, 0.035f, G2.Darken(cargoPaint, 0.78f));
+            Add(parts, -0.42f, -0.55f, 0.04f, 1.86f, G2.Darken(cargoPaint, 0.72f));
+            Add(parts, 0.42f, -0.55f, 0.04f, 1.86f, G2.Darken(cargoPaint, 0.72f));
+            Add(parts, 0f, -0.55f, 0.03f, 1.8f, G2.Darken(cargoPaint, 0.8f));
+
+            // Задние двери: шов и ручки.
+            Add(parts, 0f, -1.5f, 0.03f, 0.86f, G2.Darken(cargoPaint, 0.6f));
+            Add(parts, -0.2f, -1.32f, 0.1f, 0.045f, Plate);
+            Add(parts, 0.2f, -1.32f, 0.1f, 0.045f, Plate);
 
             // Сцепка: рама и седло вместо чёрного провала между кабиной и кузовом.
             Add(parts, 0f, 0.61f, 0.9f, 0.46f, G2.Darken(Metal, 0.42f));
@@ -550,6 +794,11 @@ namespace FiveLineRace
             Add(parts, 0.65f, -0.5f, 0.18f, 0.5f, Metal);
             Add(parts, -0.62f, -1.34f, 0.16f, 0.08f, Deep);
             Add(parts, 0.62f, -1.34f, 0.16f, 0.08f, Deep);
+
+            // Инструментальные боксы между колёсами.
+            ToolBox(parts, -0.665f, 0.58f, 0.13f, 0.42f);
+            ToolBox(parts, 0.665f, 0.58f, 0.13f, 0.42f);
+            ToolBox(parts, -0.665f, -0.5f, 0.13f, 0.46f);
 
             // Габариты и стопы.
             Add(parts, -0.56f, 0.36f, 0.08f, 0.06f, Amber);
@@ -599,15 +848,20 @@ namespace FiveLineRace
             Add(parts, 0.73f, 2.24f, 0.13f, 0.09f, Metal);
 
             // Длинный прицеп с рёбрами.
-            Add(parts, 0f, -0.42f, 1.36f, 2.78f, G2.Cargo);
+            Add(parts, 0f, -0.42f, 1.36f, 2.78f, cargoPaint);
             Add(parts, 0f, 0.98f, 1.36f, 0.05f, Dark);
             Add(parts, 0f, 1.1f, 1.0f, 0.06f, Dark);
-            Add(parts, 0f, 0.34f, 1.36f, 0.035f, G2.Darken(G2.Cargo, 0.82f));
-            Add(parts, 0f, -0.42f, 1.36f, 0.035f, G2.Darken(G2.Cargo, 0.78f));
-            Add(parts, 0f, -1.18f, 1.36f, 0.035f, G2.Darken(G2.Cargo, 0.78f));
-            Add(parts, -0.44f, -0.42f, 0.04f, 2.74f, G2.Darken(G2.Cargo, 0.72f));
-            Add(parts, 0.44f, -0.42f, 0.04f, 2.74f, G2.Darken(G2.Cargo, 0.72f));
-            Add(parts, 0f, -0.42f, 0.03f, 2.66f, G2.Darken(G2.Cargo, 0.8f));
+            Add(parts, 0f, 0.34f, 1.36f, 0.035f, G2.Darken(cargoPaint, 0.82f));
+            Add(parts, 0f, -0.42f, 1.36f, 0.035f, G2.Darken(cargoPaint, 0.78f));
+            Add(parts, 0f, -1.18f, 1.36f, 0.035f, G2.Darken(cargoPaint, 0.78f));
+            Add(parts, -0.44f, -0.42f, 0.04f, 2.74f, G2.Darken(cargoPaint, 0.72f));
+            Add(parts, 0.44f, -0.42f, 0.04f, 2.74f, G2.Darken(cargoPaint, 0.72f));
+            Add(parts, 0f, -0.42f, 0.03f, 2.66f, G2.Darken(cargoPaint, 0.8f));
+
+            // Задние двери прицепа: шов и ручки.
+            Add(parts, 0f, -1.78f, 0.03f, 1.2f, G2.Darken(cargoPaint, 0.6f));
+            Add(parts, -0.22f, -1.56f, 0.1f, 0.05f, Plate);
+            Add(parts, 0.22f, -1.56f, 0.1f, 0.05f, Plate);
 
             // Сцепка: рама и седло вместо чёрного провала между кабиной и прицепом.
             Add(parts, 0f, 1.2f, 0.92f, 0.5f, G2.Darken(Metal, 0.42f));
@@ -621,6 +875,11 @@ namespace FiveLineRace
             Add(parts, 0.66f, -0.6f, 0.18f, 0.52f, Metal);
             Add(parts, -0.64f, -1.92f, 0.18f, 0.08f, Deep);
             Add(parts, 0.64f, -1.92f, 0.18f, 0.08f, Deep);
+
+            // Инструментальные боксы на бортах прицепа.
+            ToolBox(parts, -0.68f, 0.32f, 0.13f, 0.46f);
+            ToolBox(parts, 0.68f, 0.32f, 0.13f, 0.46f);
+            ToolBox(parts, -0.68f, -0.32f, 0.13f, 0.42f);
 
             Add(parts, -0.58f, 0.9f, 0.08f, 0.06f, Amber);
             Add(parts, 0.58f, 0.9f, 0.08f, 0.06f, Amber);

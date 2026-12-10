@@ -186,7 +186,15 @@ namespace FiveLineRace
             }
 
             cam.orthographic = true;
-            cam.orthographicSize = G2.OrthoSize;
+
+            // Держим в кадре не только дорогу, но и полосу города за тротуаром.
+            // На 20:9 камера отъезжает, но не бесконечно — машины не должны
+            // становиться слишком мелкими.
+            float aspect = Screen.height > 0 ? (float)Screen.width / Screen.height : 0.5625f;
+            float byWidth = G2.CameraMinHalfWidth / Mathf.Max(0.34f, aspect);
+            cam.orthographicSize = Mathf.Clamp(Mathf.Max(G2.OrthoSize, byWidth),
+                G2.OrthoSize, G2.CameraMaxOrtho);
+
             cam.transform.position = new Vector3(0f, 0f, -10f);
             cam.transform.rotation = Quaternion.identity;
             cam.clearFlags = CameraClearFlags.SolidColor;
@@ -1014,20 +1022,51 @@ namespace FiveLineRace
             else if (roll < 0.4f)
             {
                 Color color = G2.TrafficColors[RandInt(0, G2.TrafficColors.Length)];
-                G2Visuals.CreateTruck(go.transform, color);
-                mover.relativeSpeed = 0.55f;
+
+                // Кузов грузовика тоже варьируется: белый, стальной или синий.
+                float cargoRoll = Rand();
+                Color cargo = G2.Cargo;
+                if (cargoRoll > 0.66f) cargo = new Color(0.68f, 0.72f, 0.8f);
+                else if (cargoRoll > 0.33f) cargo = new Color(0.34f, 0.46f, 0.68f);
+
+                var truck = G2Visuals.CreateTruck(go.transform, color, cargo);
+                truck.transform.localScale = Vector3.one * Rand(0.96f, 1.06f);
+                mover.relativeSpeed = Rand(0.52f, 0.6f);
                 mover.kind = ObstacleKind.Truck;
                 mover.halfX = 0.68f;
                 mover.halfY = 1.95f;
             }
             else
             {
+                TrafficBody kind = (TrafficBody)RandInt(0, 5);
                 Color color = G2.TrafficColors[RandInt(0, G2.TrafficColors.Length)];
-                G2Visuals.CreateTrafficCar(go.transform, color);
-                mover.relativeSpeed = 0.75f;
+                if (kind == TrafficBody.Taxi) color = new Color(1f, 0.78f, 0.2f);
+
+                var car = G2Visuals.CreateTrafficCar(go.transform, color, kind);
+                car.transform.localScale = Vector3.one * Rand(0.94f, 1.07f);
+
+                mover.relativeSpeed = Rand(0.7f, 0.82f);
                 mover.kind = ObstacleKind.Car;
-                mover.halfX = 0.5f;
-                mover.halfY = 1.15f;
+
+                switch (kind)
+                {
+                    case TrafficBody.Van:
+                        mover.halfX = 0.56f;
+                        mover.halfY = 1.2f;
+                        break;
+                    case TrafficBody.Pickup:
+                        mover.halfX = 0.5f;
+                        mover.halfY = 1.16f;
+                        break;
+                    case TrafficBody.Hatchback:
+                        mover.halfX = 0.5f;
+                        mover.halfY = 1.02f;
+                        break;
+                    default:
+                        mover.halfX = 0.5f;
+                        mover.halfY = 1.15f;
+                        break;
+                }
             }
 
             obstacles.Add(mover);

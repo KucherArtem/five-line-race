@@ -25,6 +25,7 @@ namespace FiveLineRace.EditorTools
         const string IconBgPath = ArtDir + "/app-icon-bg.png";
         const string IconFgPath = ArtDir + "/app-icon-fg.png";
         const string MaterialPath = ResourcesDir + "/TurboUnlit.mat";
+        const string SoftMaterialPath = ResourcesDir + "/TurboUnlitSoft.mat";
         const string WindowsBuildPath = "Builds/Windows/FiveLineRace.exe";
         const string AndroidBuildPath = "Builds/Android/FiveLineRace.apk";
         const string VersionFile = ResourcesDir + "/version.txt";
@@ -217,8 +218,6 @@ namespace FiveLineRace.EditorTools
         /// </summary>
         static void EnsureMaterialAsset()
         {
-            if (AssetDatabase.LoadAssetAtPath<Material>(MaterialPath) != null) return;
-
             Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
             if (shader == null) shader = Shader.Find("Unlit/Color");
             if (shader == null)
@@ -227,12 +226,41 @@ namespace FiveLineRace.EditorTools
                 return;
             }
 
-            var material = new Material(shader);
-            material.name = "TurboUnlit";
-            if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", Color.white);
-            else material.color = Color.white;
+            if (AssetDatabase.LoadAssetAtPath<Material>(MaterialPath) == null)
+            {
+                var material = new Material(shader);
+                material.name = "TurboUnlit";
+                if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", Color.white);
+                else material.color = Color.white;
 
-            AssetDatabase.CreateAsset(material, MaterialPath);
+                AssetDatabase.CreateAsset(material, MaterialPath);
+            }
+
+            // Прозрачный вариант нужен для мягких теней, световых пятен
+            // и градиентных отражений: он гарантированно попадает в билд.
+            if (AssetDatabase.LoadAssetAtPath<Material>(SoftMaterialPath) == null)
+            {
+                var soft = new Material(shader);
+                soft.name = "TurboUnlitSoft";
+                if (soft.HasProperty("_BaseColor")) soft.SetColor("_BaseColor", Color.white);
+                else soft.color = Color.white;
+
+                soft.SetOverrideTag("RenderType", "Transparent");
+                if (soft.HasProperty("_Surface")) soft.SetFloat("_Surface", 1f);
+                if (soft.HasProperty("_Blend")) soft.SetFloat("_Blend", 0f);
+                if (soft.HasProperty("_SrcBlend"))
+                    soft.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                if (soft.HasProperty("_DstBlend"))
+                    soft.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                if (soft.HasProperty("_ZWrite")) soft.SetFloat("_ZWrite", 0f);
+
+                soft.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                soft.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+                soft.DisableKeyword("_ALPHATEST_ON");
+                soft.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+
+                AssetDatabase.CreateAsset(soft, SoftMaterialPath);
+            }
         }
 
         // ---------------- Иконка приложения ----------------

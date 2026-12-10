@@ -23,12 +23,22 @@ namespace FiveLineRace
 
         public static GameObject CreateTrafficCar(Transform parent, Color body)
         {
-            return CreateParts(parent, "TrafficCarVisual", G2VehicleArt.BuildCivilian(body));
+            return CreateTrafficCar(parent, body, TrafficBody.Sedan);
+        }
+
+        public static GameObject CreateTrafficCar(Transform parent, Color body, TrafficBody kind)
+        {
+            return CreateParts(parent, "TrafficCarVisual", G2VehicleArt.BuildCivilian(body, kind));
         }
 
         public static GameObject CreateTruck(Transform parent, Color cabColor)
         {
-            return CreateParts(parent, "TruckVisual", G2VehicleArt.BuildCargoTruck(cabColor));
+            return CreateTruck(parent, cabColor, G2.Cargo);
+        }
+
+        public static GameObject CreateTruck(Transform parent, Color cabColor, Color cargoColor)
+        {
+            return CreateParts(parent, "TruckVisual", G2VehicleArt.BuildCargoTruck(cabColor, cargoColor));
         }
 
         static GameObject CreateParts(Transform parent, string name, List<VehiclePart> parts)
@@ -39,8 +49,17 @@ namespace FiveLineRace
             for (int i = 0; i < parts.Count; i++)
             {
                 VehiclePart part = parts[i];
-                G2Quad.Create(root.transform, "Part" + i, part.X, part.Y,
-                    part.W, part.H, part.Color, -0.004f * i);
+
+                if (part.Soft)
+                {
+                    G2Quad.CreateSoft(root.transform, "Part" + i, part.X, part.Y,
+                        part.W, part.H, part.Color, G2Soft.Radial, -0.004f * i);
+                }
+                else
+                {
+                    G2Quad.Create(root.transform, "Part" + i, part.X, part.Y,
+                        part.W, part.H, part.Color, -0.004f * i);
+                }
             }
 
             return root;
@@ -74,8 +93,20 @@ namespace FiveLineRace
                 new Color(0.16f, 0.17f, 0.22f), -0.008f);
             G2Quad.Create(root.transform, "LampBaseR", 0.66f, 0.38f, 0.18f, 0.18f,
                 new Color(0.16f, 0.17f, 0.22f), -0.008f);
-            G2Quad.Create(root.transform, "LampL", -0.66f, 0.38f, 0.12f, 0.12f, new Color(1f, 0.7f, 0.15f), -0.01f);
-            G2Quad.Create(root.transform, "LampR", 0.66f, 0.38f, 0.12f, 0.12f, new Color(1f, 0.7f, 0.15f), -0.01f);
+            var lampL = G2Quad.Create(root.transform, "LampL", -0.66f, 0.38f, 0.12f, 0.12f,
+                new Color(1f, 0.7f, 0.15f), -0.01f);
+            var lampR = G2Quad.Create(root.transform, "LampR", 0.66f, 0.38f, 0.12f, 0.12f,
+                new Color(1f, 0.7f, 0.15f), -0.01f);
+
+            // Маячки мигают в противофазе, чтобы барьер замечали заранее.
+            var blinkL = lampL.AddComponent<Blink2D>();
+            blinkL.period = 0.9f;
+            blinkL.duty = 0.55f;
+            blinkL.phase = 0f;
+            var blinkR = lampR.AddComponent<Blink2D>();
+            blinkR.period = 0.9f;
+            blinkR.duty = 0.55f;
+            blinkR.phase = 0.5f;
 
             return root;
         }

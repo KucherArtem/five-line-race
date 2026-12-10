@@ -15,6 +15,10 @@ namespace FiveLineRace
 
         // --- Камера ---
         public const float OrthoSize = 10.6f;
+        // На вытянутых экранах камера чуть отъезжает, чтобы дорога и
+        // ближний ряд города не срезались по бокам.
+        public const float CameraMinHalfWidth = 6.3f;
+        public const float CameraMaxOrtho = 12.4f;
 
         // --- Вертикальные границы ---
         public const float PlayerY = -6f;
@@ -61,8 +65,8 @@ namespace FiveLineRace
         public static readonly Color Night = new Color(0.075f, 0.085f, 0.18f);
         public static readonly Color Asphalt = new Color(0.175f, 0.185f, 0.245f);
         public static readonly Color Sidewalk = new Color(0.12f, 0.13f, 0.2f);
-        public static readonly Color Building = new Color(0.13f, 0.14f, 0.24f);
-        public static readonly Color Window = new Color(0.32f, 0.38f, 0.64f);
+        public static readonly Color Building = new Color(0.15f, 0.16f, 0.27f);
+        public static readonly Color Window = new Color(0.38f, 0.45f, 0.74f);
         public static readonly Color Line = new Color(0.88f, 0.92f, 1f);
         public static readonly Color Cyan = new Color(0.13f, 0.94f, 1f);
         public static readonly Color Magenta = new Color(1f, 0.18f, 0.59f);
@@ -99,7 +103,9 @@ namespace FiveLineRace
             new Color(1.00f, 0.82f, 0.20f),
             new Color(0.70f, 0.35f, 1.00f),
             new Color(0.95f, 0.95f, 0.98f),
-            new Color(0.35f, 0.38f, 0.45f)
+            new Color(0.35f, 0.38f, 0.45f),
+            new Color(0.95f, 0.35f, 0.22f),
+            new Color(0.22f, 0.72f, 0.72f)
         };
 
         public static float LaneX(int lane)

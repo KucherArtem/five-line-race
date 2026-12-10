@@ -9,7 +9,9 @@ namespace FiveLineRace
     public static class G2Mats
     {
         static readonly Dictionary<string, Material> Cache = new Dictionary<string, Material>();
+        static readonly Dictionary<string, Material> SoftCache = new Dictionary<string, Material>();
         static Shader unlitShader;
+        static Material softTemplate;
 
         static Shader UnlitShader
         {
@@ -72,9 +74,69 @@ namespace FiveLineRace
             return m;
         }
 
+        /// <summary>
+        /// Полупрозрачный unlit-материал: мягкие тени, световые пятна и градиенты.
+        /// Шаблон лежит в Resources, чтобы прозрачный вариант шейдера попал в билд.
+        /// </summary>
+        public static Material MakeSoft(Color color, Texture2D texture)
+        {
+            string key = ColorUtility.ToHtmlStringRGBA(color) + "_" +
+                         (texture != null ? texture.name : "none");
+
+            Material cached;
+            if (SoftCache.TryGetValue(key, out cached) && cached != null)
+            {
+                return cached;
+            }
+
+            Material template = SoftTemplate;
+            var m = template != null ? new Material(template) : new Material(UnlitShader);
+            m.name = "M2_S_" + key;
+
+            ConfigureSoft(m);
+
+            if (m.HasProperty("_BaseMap") && texture != null) m.SetTexture("_BaseMap", texture);
+            if (m.HasProperty("_MainTex") && texture != null) m.SetTexture("_MainTex", texture);
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", color);
+            else m.color = color;
+
+            if (m.HasProperty("_Cull")) m.SetInt("_Cull", 0);
+
+            m.enableInstancing = true;
+            SoftCache[key] = m;
+            return m;
+        }
+
+        static Material SoftTemplate
+        {
+            get
+            {
+                if (softTemplate == null) softTemplate = Resources.Load<Material>("TurboUnlitSoft");
+                return softTemplate;
+            }
+        }
+
+        /// <summary>Переводит материал URP Unlit в режим альфа-смешивания.</summary>
+        public static void ConfigureSoft(Material m)
+        {
+            m.SetOverrideTag("RenderType", "Transparent");
+            if (m.HasProperty("_Surface")) m.SetFloat("_Surface", 1f);
+            if (m.HasProperty("_Blend")) m.SetFloat("_Blend", 0f);
+            if (m.HasProperty("_SrcBlend")) m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            if (m.HasProperty("_DstBlend"))
+                m.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            if (m.HasProperty("_ZWrite")) m.SetFloat("_ZWrite", 0f);
+
+            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            m.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+            m.DisableKeyword("_ALPHATEST_ON");
+            m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+        }
+
         public static void Clear()
         {
             Cache.Clear();
+            SoftCache.Clear();
         }
     }
 }

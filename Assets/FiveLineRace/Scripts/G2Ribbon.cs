@@ -24,18 +24,18 @@ namespace FiveLineRace
         Vector3[] vertices;
 
         public static Ribbon2D Create(Transform parent, string name, float left, float right,
-            RibbonSide side, Color color, float z)
+            RibbonSide side, Color color, float z, Material material = null)
         {
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
             go.transform.localPosition = new Vector3(0f, 0f, z);
 
             var ribbon = go.AddComponent<Ribbon2D>();
-            ribbon.Init(left, right, side, color);
+            ribbon.Init(left, right, side, color, material);
             return ribbon;
         }
 
-        void Init(float leftEdge, float rightEdge, RibbonSide ribbonSide, Color color)
+        void Init(float leftEdge, float rightEdge, RibbonSide ribbonSide, Color color, Material material)
         {
             left = leftEdge;
             right = rightEdge;
@@ -43,7 +43,15 @@ namespace FiveLineRace
             segments = 96;
 
             vertices = new Vector3[(segments + 1) * 2];
+            var uvs = new Vector2[(segments + 1) * 2];
             var triangles = new int[segments * 6];
+
+            for (int i = 0; i <= segments; i++)
+            {
+                float v = i / (float)segments;
+                uvs[i * 2] = new Vector2(0f, v);
+                uvs[i * 2 + 1] = new Vector2(1f, v);
+            }
 
             for (int i = 0; i < segments; i++)
             {
@@ -61,6 +69,7 @@ namespace FiveLineRace
             mesh.name = name + "Mesh";
             mesh.MarkDynamic();
             mesh.vertices = vertices;
+            mesh.uv = uvs;
             mesh.triangles = triangles;
             mesh.RecalculateBounds();
 
@@ -68,7 +77,7 @@ namespace FiveLineRace
             filter.sharedMesh = mesh;
 
             var renderer = gameObject.AddComponent<MeshRenderer>();
-            renderer.sharedMaterial = G2Mats.Make(color);
+            renderer.sharedMaterial = material != null ? material : G2Mats.Make(color);
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             renderer.receiveShadows = false;
 

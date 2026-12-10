@@ -24,8 +24,8 @@ namespace FiveLineRace
             float walk = hw + 0.05f;
 
             Ribbon2D.Create(root.transform, "Road", -hw, hw, RibbonSide.Both, G2.Asphalt, 5.1f);
-            Ribbon2D.Create(root.transform, "SidewalkL", -walk - 1.4f, -walk, RibbonSide.Left, G2.Sidewalk, 5.3f);
-            Ribbon2D.Create(root.transform, "SidewalkR", walk, walk + 1.4f, RibbonSide.Right, G2.Sidewalk, 5.3f);
+            Ribbon2D.Create(root.transform, "SidewalkL", -walk - 0.72f, -walk, RibbonSide.Left, G2.Sidewalk, 5.3f);
+            Ribbon2D.Create(root.transform, "SidewalkR", walk, walk + 0.72f, RibbonSide.Right, G2.Sidewalk, 5.3f);
 
             // Светлый бордюр между асфальтом и тротуаром.
             Ribbon2D.Create(root.transform, "CurbL", -walk - 0.17f, -walk - 0.01f, RibbonSide.Left, G2.Curb, 5.0f);
@@ -45,11 +45,18 @@ namespace FiveLineRace
             Ribbon2D.Create(root.transform, "EdgeCyan", -edgeX - 0.1f, -edgeX + 0.1f, RibbonSide.Left, G2.Cyan, 4.95f);
             Ribbon2D.Create(root.transform, "EdgeMagenta", edgeX - 0.1f, edgeX + 0.1f, RibbonSide.Right, G2.Magenta, 4.95f);
 
-            // Отражение неоновых бортов на мокром асфальте.
-            Ribbon2D.Create(root.transform, "ReflectCyan", -edgeX + 0.12f, -edgeX + 0.4f, RibbonSide.Left,
-                new Color(0.13f, 0.19f, 0.25f), 5.03f);
-            Ribbon2D.Create(root.transform, "ReflectMagenta", edgeX - 0.4f, edgeX - 0.12f, RibbonSide.Right,
-                new Color(0.19f, 0.12f, 0.18f), 5.03f);
+            // Отражение неоновых бортов на мокром асфальте: мягкий градиент,
+            // яркий у борта и растворяющийся к центру полосы.
+            var reflectCyan = Ribbon2D.Create(root.transform, "ReflectCyan",
+                -edgeX + 0.08f, -edgeX + 0.52f, RibbonSide.Left,
+                new Color(0.5f, 0.8f, 0.95f, 0.5f), 5.02f,
+                G2Mats.MakeSoft(new Color(0.5f, 0.8f, 0.95f, 0.5f), G2Soft.FadeLeft));
+            var reflectMagenta = Ribbon2D.Create(root.transform, "ReflectMagenta",
+                edgeX - 0.52f, edgeX - 0.08f, RibbonSide.Right,
+                new Color(0.95f, 0.4f, 0.7f, 0.42f), 5.02f,
+                G2Mats.MakeSoft(new Color(0.95f, 0.4f, 0.7f, 0.42f), G2Soft.FadeRight));
+            reflectCyan.name = "ReflectCyan";
+            reflectMagenta.name = "ReflectMagenta";
 
             // --- Прерывистая разметка между полосами (4 разделителя) ---
             for (int divider = 0; divider < G2.LaneCount - 1; divider++)
@@ -160,12 +167,16 @@ namespace FiveLineRace
                 }
 
                 // Ближний ряд домов с неоном, окнами и козырьками.
-                for (int i = 0; i < 7; i++)
+                // Ставим дома по ближней к дороге грани, а не по центру:
+                // так фасад остаётся в кадре даже на узком экране телефона.
+                // Восемь домов подряд образуют почти непрерывную улицу.
+                for (int i = 0; i < 8; i++)
                 {
-                    float y = G2.WrapBottom + i * 5.6f + Random.Range(-1.2f, 1.2f);
+                    float y = G2.WrapBottom + i * 4.6f + Random.Range(-0.9f, 0.9f);
                     float w = Random.Range(1.8f, 3.2f);
                     float h = Random.Range(3f, 7.5f);
-                    float cx = side * Random.Range(6.35f, 7.95f);
+                    float nearEdge = Random.Range(5.62f, 6.0f);
+                    float cx = side * (nearEdge + w * 0.5f);
 
                     var building = G2Quad.Create(root.transform, "Building", cx, y, w, h,
                         G2.Building, 6.6f);
@@ -174,47 +185,97 @@ namespace FiveLineRace
                     // Неоновая полоса на ближнем к дороге торце.
                     Color neon = neonColors[Random.Range(0, neonColors.Length)];
                     float stripX = cx - side * (w * 0.5f - 0.09f);
+
+                    // Освещённая стена фасада: широкая полоса у ближней грани,
+                    // чтобы дом читался на телефоне, а не только неоновая линия.
+                    var facade = G2Quad.Create(root.transform, "Facade",
+                        stripX + side * 0.25f, y, 0.46f, h * 0.94f,
+                        G2.Lighten(G2.Building, 0.12f), 6.58f);
+                    moving.Add(facade.transform);
+
                     var strip = G2Quad.Create(root.transform, "NeonStrip", stripX, y,
                         0.07f, h * 0.8f, neon, 6.5f);
                     moving.Add(strip.transform);
 
                     var stripCore = G2Quad.Create(root.transform, "NeonCore",
                         stripX, y, 0.025f, h * 0.74f, G2.Lighten(neon, 0.45f), 6.49f);
+                    var neonPulse = stripCore.AddComponent<Pulse2D>();
+                    neonPulse.speed = Random.Range(2.4f, 5.2f);
+                    neonPulse.amount = 0.045f;
+                    neonPulse.phase = Random.value;
                     moving.Add(stripCore.transform);
 
-                    // Козырёк над входом, обращённый к дороге.
+                    // Козырёк над входом, обращённый к дороге. Он чуть впереди
+                    // тротуара, поэтому его видно и на узком экране.
                     float awningY = y - h * 0.5f + Random.Range(0.5f, 1.4f);
                     var awning = G2Quad.Create(root.transform, "Awning",
-                        stripX - side * 0.16f, awningY, 0.42f, Random.Range(0.7f, 1.3f),
-                        awningColors[Random.Range(0, awningColors.Length)], 6.47f);
+                        stripX - side * 0.18f, awningY, 0.44f, Random.Range(0.7f, 1.3f),
+                        awningColors[Random.Range(0, awningColors.Length)], 5.27f);
                     moving.Add(awning.transform);
 
-                    // Вентиляция на крыше.
+                    // Свет из витрины мягко ложится на тротуар.
+                    var shopGlow = G2Quad.CreateSoft(root.transform, "ShopGlow",
+                        stripX - side * 0.4f, awningY, 1.05f, 1.55f,
+                        new Color(1f, 0.82f, 0.55f, 0.17f), G2Soft.Radial, 5.26f);
+                    var glowPulse = shopGlow.AddComponent<Pulse2D>();
+                    glowPulse.speed = Random.Range(1.4f, 2.4f);
+                    glowPulse.amount = 0.06f;
+                    glowPulse.phase = Random.value;
+                    moving.Add(shopGlow.transform);
+
+                    // Вентиляция на крыше ближней к дороге части дома.
                     var roofUnit = G2Quad.Create(root.transform, "RoofUnit",
-                        cx + Random.Range(-w * 0.2f, w * 0.2f), y + h * 0.5f - 0.9f,
+                        stripX + side * Random.Range(0.2f, 0.5f), y + h * 0.5f - 0.9f,
                         0.7f, 0.55f, G2.Darken(G2.Building, 0.7f), 6.55f);
                     moving.Add(roofUnit.transform);
 
-                    // Окна.
+                    // Окна на освещённом фасаде.
                     int rows = Mathf.Clamp(Mathf.FloorToInt(h / 0.85f), 1, 6);
+                    float band = Mathf.Max(0.16f, Mathf.Min(0.5f, w * 0.42f));
                     for (int r = 0; r < rows; r++)
                     {
                         float wy = y - h * 0.5f + 0.55f + r * 0.85f;
+                        float wx = stripX + side * Random.Range(0.14f, band);
                         var window = G2Quad.Create(root.transform, "Window",
-                            cx + Random.Range(-0.55f, 0.55f), wy, 0.24f, 0.32f,
-                            G2.Window, 6.55f);
+                            wx, wy, 0.24f, 0.32f, G2.Window, 6.55f);
+                        if (Random.value < 0.16f)
+                        {
+                            var flicker = window.AddComponent<Flicker2D>();
+                            flicker.phase = Random.value;
+                        }
                         moving.Add(window.transform);
+                    }
+
+                    // Второй, более тусклый ряд окон в глубине фасада:
+                    // на широком экране дом не выглядит пустой плитой.
+                    float dimMin = band + 0.22f;
+                    float dimMax = w * 0.5f - 0.12f;
+                    if (dimMax > dimMin)
+                    {
+                        for (int r = 0; r < rows; r += 2)
+                        {
+                            float wy = y - h * 0.5f + 0.55f + r * 0.85f;
+                            float wx = stripX + side * Random.Range(dimMin, dimMax);
+                            var window = G2Quad.Create(root.transform, "WindowDim",
+                                wx, wy, 0.22f, 0.3f, G2.Darken(G2.Window, 0.55f), 6.54f);
+                            moving.Add(window.transform);
+                        }
                     }
                 }
 
-                // --- Фонари вдоль дороги со светлым пятном на асфальте ---
+                // --- Фонари вдоль дороги с мягким светлым пятном на асфальте ---
                 for (int i = 0; i < 4; i++)
                 {
                     float y = G2.WrapBottom + i * 9.5f + 2f;
-                    float x = side * 5.85f;
+                    float x = side * 5.5f;
 
-                    var pool = G2Quad.Create(root.transform, "LampPool",
-                        side * 4.3f, y + 0.2f, 1.5f, 2.6f, G2.RoadGlow, 5.09f);
+                    var pool = G2Quad.CreateSoft(root.transform, "LampPool",
+                        side * 4.15f, y + 0.2f, 1.8f, 3f,
+                        new Color(1f, 0.86f, 0.6f, 0.2f), G2Soft.Radial, 5.08f);
+                    var poolPulse = pool.AddComponent<Pulse2D>();
+                    poolPulse.speed = Random.Range(0.8f, 1.4f);
+                    poolPulse.amount = 0.035f;
+                    poolPulse.phase = Random.value;
                     moving.Add(pool.transform);
 
                     var pole = G2Quad.Create(root.transform, "Pole", x, y, 0.1f, 1.1f,
@@ -229,13 +290,19 @@ namespace FiveLineRace
                         x - side * 0.22f, y + 0.5f, 0.16f, 0.08f,
                         G2.Lighten(G2.Lamp, 0.5f), 5.09f);
                     moving.Add(lampCore.transform);
+
+                    // Мягкий ореол вокруг самой лампы.
+                    var halo = G2Quad.CreateSoft(root.transform, "LampHalo",
+                        x - side * 0.22f, y + 0.5f, 1.05f, 1.05f,
+                        new Color(1f, 0.88f, 0.62f, 0.28f), G2Soft.Radial, 5.07f);
+                    moving.Add(halo.transform);
                 }
 
                 // --- Урны, деревья и вывески на тротуаре ---
                 for (int i = 0; i < 2; i++)
                 {
                     float y = G2.WrapBottom + i * 19f + 7f;
-                    float x = side * 5.35f;
+                    float x = side * 5.18f;
 
                     var bin = G2Quad.Create(root.transform, "Bin", x, y, 0.32f, 0.42f,
                         new Color(0.14f, 0.2f, 0.17f), 5.12f);
@@ -249,7 +316,7 @@ namespace FiveLineRace
                 for (int i = 0; i < 2; i++)
                 {
                     float y = G2.WrapBottom + i * 19f + 16f;
-                    float x = side * 5.5f;
+                    float x = side * 5.3f;
 
                     var trunk = G2Quad.Create(root.transform, "Trunk", x, y - 0.1f, 0.1f, 0.28f,
                         new Color(0.22f, 0.16f, 0.12f), 5.12f);
@@ -267,7 +334,7 @@ namespace FiveLineRace
                 for (int i = 0; i < 2; i++)
                 {
                     float y = G2.WrapBottom + i * 17f + 3f;
-                    float x = side * 5.7f;
+                    float x = side * 5.42f;
 
                     var pole = G2Quad.Create(root.transform, "SignPole", x, y, 0.07f, 1.0f,
                         new Color(0.16f, 0.17f, 0.24f), 5.15f);

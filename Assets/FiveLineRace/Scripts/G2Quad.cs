@@ -41,6 +41,19 @@ namespace FiveLineRace
         }
 
         /// <summary>
+        /// Полупрозрачный квад с мягкой текстурой: тень, световое пятно, градиент.
+        /// Цвет задаёт оттенок и прозрачность, текстура — форму края.
+        /// </summary>
+        public static GameObject CreateSoft(Transform parent, string name, float x, float y,
+            float width, float height, Color color, Texture2D texture, float z = 0f)
+        {
+            var go = Create(parent, name, x, y, width, height, color, z);
+            var renderer = go.GetComponent<Renderer>();
+            renderer.sharedMaterial = G2Mats.MakeSoft(color, texture);
+            return go;
+        }
+
+        /// <summary>
         /// Круглый диск с UV-развёрткой на весь круг: текстура ложится
         /// без углов, которых не бывает у настоящей крышки люка.
         /// Меш один на число сегментов и переиспользуется.

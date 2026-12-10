@@ -366,7 +366,8 @@ namespace FiveLineRace
                 preview.sizeDelta = Vector2.zero;
                 carPreviews[i] = preview.gameObject.AddComponent<CanvasGroup>();
 
-                BuildCarPreview(preview, skin, PreviewScale(skin.Kind), new Vector2(0f, 40f), i == G2Cars.Selected);
+                BuildCarPreview(preview, skin, PreviewScale(skin.Kind), new Vector2(0f, 34f),
+                    i == G2Cars.Selected, 192f);
 
                 carLocks[i] = BuildLockIcon(card);
 
@@ -701,7 +702,8 @@ namespace FiveLineRace
                 }
 
                 CarSkin skin = G2Cars.All[i];
-                BuildCarPreview(preview, skin, PreviewScale(skin.Kind), new Vector2(0f, 40f), i == G2Cars.Selected);
+                BuildCarPreview(preview, skin, PreviewScale(skin.Kind), new Vector2(0f, 34f),
+                    i == G2Cars.Selected, 192f);
             }
         }
 
@@ -783,11 +785,12 @@ namespace FiveLineRace
         {
             switch (kind)
             {
-                case VehicleKind.TruckLong: return 40f;
-                case VehicleKind.TruckMedium: return 46f;
-                case VehicleKind.Motorcycle: return 62f;
-                case VehicleKind.Quad: return 58f;
-                default: return 52f;
+                case VehicleKind.TruckLong: return 46f;
+                case VehicleKind.TruckMedium: return 52f;
+                case VehicleKind.Motorcycle: return 78f;
+                case VehicleKind.Quad: return 70f;
+                case VehicleKind.Formula: return 58f;
+                default: return 58f;
             }
         }
 
@@ -825,9 +828,15 @@ namespace FiveLineRace
             for (int i = 0; i < parts.Count; i++)
             {
                 VehiclePart part = parts[i];
-                MakeImage(parent, "Part" + i, part.Color, center, center,
+                Image image = MakeImage(parent, "Part" + i, part.Color, center, center,
                     offset + new Vector2(part.X * scale, part.Y * scale),
                     new Vector2(part.W * scale, part.H * scale));
+
+                if (part.Soft)
+                {
+                    image.sprite = G2Soft.RadialSprite;
+                    image.type = Image.Type.Simple;
+                }
             }
         }
 
@@ -1260,7 +1269,7 @@ namespace FiveLineRace
                 bool unlocked = G2Cars.IsUnlocked(i, best);
                 bool active = i == selected;
 
-                carPreviews[i].alpha = unlocked ? 1f : 0.32f;
+                carPreviews[i].alpha = unlocked ? 1f : 0.45f;
                 if (carLocks[i] != null) carLocks[i].SetActive(!unlocked);
                 carNames[i].color = unlocked ? Color.white : FaintText;
                 carFrames[i].color = active
