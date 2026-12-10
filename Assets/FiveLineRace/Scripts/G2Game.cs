@@ -41,6 +41,7 @@ namespace FiveLineRace
         readonly List<Mover2D> obstacles = new List<Mover2D>();
         readonly List<GameObject> coins = new List<GameObject>();
         readonly List<Manhole2D> manholes = new List<Manhole2D>();
+        readonly List<Pickup2D> pickups = new List<Pickup2D>();
 
         float spawnTimer;
         float crashTime;
@@ -54,6 +55,7 @@ namespace FiveLineRace
         float invulnerableUntil;
         float nextLifeAt;
         float nextUpgradeAt;
+        float nextPickupAt;
         int carId;
         int crashPlace;
         int crashRecordId;
@@ -89,6 +91,8 @@ namespace FiveLineRace
         float fastCooldownLeft;
         float invulnerableBuffLeft;
         float doubleScoreLeft;
+        float boostLeft;
+        float boostMul = 1f;
 
         // --- Способность текущей машины ---
         AbilityKind abilityKind;
@@ -269,12 +273,13 @@ namespace FiveLineRace
 
                 baseSpeed = Mathf.MoveTowards(baseSpeed, G2.MaxSpeed, G2.Acceleration * dt);
                 speedMul = Mathf.MoveTowards(speedMul, 1f, G2.SpeedMulReturn * dt);
+                boostMul = Mathf.MoveTowards(boostMul, boostLeft > 0f ? G2Pickup.BoostMul : 1f, dt * 2.4f);
 
                 TickSlipstream(dt);
 
                 // Нитро спорткара: +35% к скорости на время действия.
                 float nitro = abilityOn && abilityKind == AbilityKind.Nitro ? G2Ability.NitroBoost : 1f;
-                Speed = baseSpeed * speedMul * nitro * slipMul;
+                Speed = baseSpeed * speedMul * nitro * slipMul * boostMul;
                 Distance += Speed * dt;
                 G2Audio.SetEngine(Mathf.InverseLerp(G2.StartSpeed, G2.MaxSpeed, Speed), true);
 
@@ -487,6 +492,7 @@ namespace FiveLineRace
             Lives = G2.StartLives;
             nextLifeAt = G2.LifeEveryMeters;
             nextUpgradeAt = G2Upgrade.DistanceStep;
+            nextPickupAt = 70f;
             invulnerableUntil = 0f;
             baseSpeed = G2.StartSpeed;
             speedMul = 1f;
@@ -693,6 +699,8 @@ namespace FiveLineRace
             fastCooldownLeft = 0f;
             invulnerableBuffLeft = 0f;
             doubleScoreLeft = 0f;
+            boostLeft = 0f;
+            boostMul = 1f;
             upgradeOffer = null;
 
             if (slipFx != null) slipFx.SetActive(false);
@@ -706,6 +714,7 @@ namespace FiveLineRace
             if (fastCooldownLeft > 0f) fastCooldownLeft = Mathf.Max(0f, fastCooldownLeft - dt);
             if (invulnerableBuffLeft > 0f) invulnerableBuffLeft = Mathf.Max(0f, invulnerableBuffLeft - dt);
             if (doubleScoreLeft > 0f) doubleScoreLeft = Mathf.Max(0f, doubleScoreLeft - dt);
+            if (boostLeft > 0f) boostLeft = Mathf.Max(0f, boostLeft - dt);
         }
 
         public float ComboMultiplier
@@ -814,6 +823,7 @@ namespace FiveLineRace
             if (fastCooldownLeft > 0f) line = JoinStatus(line, "СПЕЦ ×3 " + Mathf.CeilToInt(fastCooldownLeft));
             if (invulnerableBuffLeft > 0f) line = JoinStatus(line, "ЩИТ " + Mathf.CeilToInt(invulnerableBuffLeft));
             if (doubleScoreLeft > 0f) line = JoinStatus(line, "×2 ОЧКИ " + Mathf.CeilToInt(doubleScoreLeft));
+            if (boostLeft > 0f) line = JoinStatus(line, "БУСТ " + Mathf.CeilToInt(boostLeft));
 
             return line;
         }
@@ -944,6 +954,12 @@ namespace FiveLineRace
                 if (manholes[i] != null) Destroy(manholes[i].gameObject);
             }
             manholes.Clear();
+
+            for (int i = 0; i < pickups.Count; i++)
+            {
+                if (pickups[i] != null) Destroy(pickups[i].gameObject);
+            }
+            pickups.Clear();
         }
 
         void SpawnRow()
@@ -987,12 +1003,27 @@ namespace FiveLineRace
             }
 
             // Люк — в другой свободной полосе, чтобы не накрывать монеты.
+            int manholeLane = -1;
             if (Rand() < 0.5f)
             {
                 for (int i = blocked; i < lanes.Count; i++)
                 {
                     if (lanes[i] == coinLane) continue;
-                    SpawnManhole(lanes[i], Rand() < 0.5f);
+                    manholeLane = lanes[i];
+                    SpawnManhole(manholeLane, Rand() < 0.5f);
+                    break;
+                }
+            }
+
+            // Дорожный бонус: не чаще, чем раз в 300–480 м, и только
+            // в полосе без препятствия, монет и люка.
+            if (Distance >= nextPickupAt)
+            {
+                for (int i = blocked; i < lanes.Count; i++)
+                {
+                    if (lanes[i] == coinLane || lanes[i] == manholeLane) continue;
+                    SpawnPickup(lanes[i]);
+                    nextPickupAt = Distance + Rand(300f, 480f);
                     break;
                 }
             }
@@ -1117,6 +1148,28 @@ namespace FiveLineRace
             manhole.faster = faster;
 
             manholes.Add(manhole);
+        }
+
+        void SpawnPickup(int lane)
+        {
+            var go = new GameObject("Pickup");
+            go.transform.SetParent(worldRoot, false);
+
+            float laneBase = G2.LaneX(lane);
+            float y = G2.SpawnY + 1f;
+            go.transform.position = new Vector3(G2Path.XAtY(laneBase, y, Distance), y, -0.6f);
+
+            PickupKind kind = G2Pickup.Roll(runRng);
+            G2Visuals.CreatePickup(go.transform, kind);
+
+            var mover = go.AddComponent<Mover2D>();
+            mover.baseX = laneBase;
+            mover.relativeSpeed = 1f;
+
+            var pickup = go.AddComponent<Pickup2D>();
+            pickup.kind = kind;
+
+            pickups.Add(pickup);
         }
 
         void CheckHits()
@@ -1245,6 +1298,67 @@ namespace FiveLineRace
                     coins.RemoveAt(i);
                 }
             }
+
+            // Подбор бонусов на дороге.
+            for (int i = pickups.Count - 1; i >= 0; i--)
+            {
+                var pickup = pickups[i];
+                if (pickup == null)
+                {
+                    pickups.RemoveAt(i);
+                    continue;
+                }
+
+                Vector3 q = pickup.transform.position;
+                float qLocalX = q.x - G2Path.OffsetAtY(q.y, travelled);
+
+                if (Mathf.Abs(q.y - p.y) < 1.1f && Mathf.Abs(qLocalX - carLocalX) < 0.86f)
+                {
+                    ApplyPickup(pickup.kind);
+                    Destroy(pickup.gameObject);
+                    pickups.RemoveAt(i);
+                }
+            }
+        }
+
+        /// <summary>Эффект подобранного бонуса. Ремонт на полных жизнях даёт очки.</summary>
+        void ApplyPickup(PickupKind kind)
+        {
+            switch (kind)
+            {
+                case PickupKind.Repair:
+                    if (Lives < G2.MaxLives)
+                    {
+                        Lives++;
+                        ui.SetLives(Lives);
+                    }
+                    else
+                    {
+                        riskBonus += 250;
+                    }
+                    G2Audio.Play(Sfx.Life);
+                    break;
+
+                case PickupKind.Boost:
+                    boostLeft = Mathf.Max(boostLeft, G2Pickup.BoostTime);
+                    G2Audio.Play(Sfx.Boost);
+                    ui.PulseSpeed(true);
+                    break;
+
+                case PickupKind.Shield:
+                    invulnerableBuffLeft = Mathf.Max(invulnerableBuffLeft, G2Pickup.ShieldTime);
+                    G2Audio.Play(Sfx.Shield);
+                    break;
+
+                case PickupKind.Chest:
+                    Coins += G2Pickup.ChestCoins;
+                    G2Wallet.Add(G2Pickup.ChestCoins);
+                    if (doubleScoreLeft > 0f) riskBonus += G2Pickup.ChestCoins * CoinValue;
+                    G2Audio.Play(Sfx.Coin);
+                    break;
+            }
+
+            ui.SetStatus(StatusLine());
         }
 
         void RemoveObstacle(Mover2D obstacle)
@@ -1319,7 +1433,7 @@ namespace FiveLineRace
             speedMul = Mathf.Clamp(speedMul * factor, G2.SpeedMulMin, G2.SpeedMulMax);
 
             float nitro = abilityOn && abilityKind == AbilityKind.Nitro ? G2Ability.NitroBoost : 1f;
-            Speed = baseSpeed * speedMul * nitro * slipMul;
+            Speed = baseSpeed * speedMul * nitro * slipMul * boostMul;
 
             G2Audio.Play(faster ? Sfx.Boost : Sfx.Slow);
             ui.PulseSpeed(faster);

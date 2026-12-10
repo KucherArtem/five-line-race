@@ -127,6 +127,68 @@ namespace FiveLineRace
         }
 
         /// <summary>
+        /// Дорожный бонус: мягкое свечение, тёмная подложка и крупная
+        /// контрастная иконка, чтобы предмет читался на асфальте.
+        /// </summary>
+        public static GameObject CreatePickup(Transform parent, PickupKind kind)
+        {
+            var root = new GameObject("PickupVisual");
+            root.transform.SetParent(parent, false);
+
+            Color color = G2Pickup.Color(kind);
+            Color icon = G2.Lighten(color, 0.45f);
+
+            var glow = G2Quad.CreateSoft(root.transform, "Glow", 0f, 0f, 1.75f, 1.75f,
+                new Color(color.r, color.g, color.b, 0.34f), G2Soft.Radial, 0.06f);
+            var glowPulse = glow.AddComponent<Pulse2D>();
+            glowPulse.speed = 2.8f;
+            glowPulse.amount = 0.08f;
+
+            G2Quad.CreateCircle(root.transform, "Base", 0f, 0f, 1.02f, 28,
+                new Color(0.06f, 0.07f, 0.12f), 0f);
+            G2Quad.CreateCircle(root.transform, "Ring", 0f, 0f, 0.94f, 28, color, -0.01f);
+            G2Quad.CreateCircle(root.transform, "Inner", 0f, 0f, 0.78f, 28,
+                new Color(0.09f, 0.1f, 0.16f), -0.02f);
+
+            switch (kind)
+            {
+                case PickupKind.Repair:
+                    G2Quad.Create(root.transform, "CrossH", 0f, 0f, 0.4f, 0.13f, icon, -0.03f);
+                    G2Quad.Create(root.transform, "CrossV", 0f, 0f, 0.13f, 0.4f, icon, -0.031f);
+                    break;
+
+                case PickupKind.Boost:
+                    G2Quad.Create(root.transform, "ArrowShaft", 0f, -0.07f, 0.12f, 0.3f, icon, -0.03f);
+                    G2Quad.CreateRotated(root.transform, "ArrowL", -0.09f, 0.08f, 0.19f, 45f, icon, -0.031f);
+                    G2Quad.CreateRotated(root.transform, "ArrowR", 0.09f, 0.08f, 0.19f, 45f, icon, -0.031f);
+                    break;
+
+                case PickupKind.Shield:
+                    G2Quad.Create(root.transform, "ShieldTop", 0f, 0.11f, 0.38f, 0.1f, icon, -0.03f);
+                    G2Quad.Create(root.transform, "ShieldMid", 0f, 0.01f, 0.3f, 0.1f, icon, -0.03f);
+                    G2Quad.Create(root.transform, "ShieldLow", 0f, -0.09f, 0.2f, 0.1f, icon, -0.03f);
+                    G2Quad.CreateRotated(root.transform, "ShieldTip", 0f, -0.16f, 0.14f, 45f, icon, -0.031f);
+                    break;
+
+                case PickupKind.Chest:
+                    G2Quad.Create(root.transform, "ChestBody", 0f, -0.06f, 0.44f, 0.26f, color, -0.03f);
+                    G2Quad.Create(root.transform, "ChestLid", 0f, 0.11f, 0.48f, 0.13f,
+                        G2.Lighten(color, 0.3f), -0.031f);
+                    G2Quad.Create(root.transform, "ChestLock", 0f, 0.02f, 0.1f, 0.12f,
+                        new Color(0.1f, 0.08f, 0.04f), -0.032f);
+                    G2Quad.Create(root.transform, "ChestShine", -0.14f, 0.16f, 0.08f, 0.03f,
+                        Color.white, -0.033f);
+                    break;
+            }
+
+            var pulse = root.AddComponent<Pulse2D>();
+            pulse.speed = 2.2f;
+            pulse.amount = 0.045f;
+
+            return root;
+        }
+
+        /// <summary>
         /// Заранее готовит обе текстуры люков, чтобы во время заезда
         /// не было паузы на их рисование.
         /// </summary>
