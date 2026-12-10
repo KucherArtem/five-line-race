@@ -105,6 +105,14 @@ namespace FiveLineRace
         float cooldownTotal;
         int airLaneChanges;
 
+        // --- Миссии заезда ---
+        Mission[] missions;
+        float missionToastLeft;
+        string missionToastText;
+        int abilityUses;
+        int pickupUses;
+        int riskEvents;
+
         /// <summary>
         /// Страховка: если в открытой сцене нет Game2Manager, игра всё равно запустится.
         /// </summary>
@@ -316,6 +324,7 @@ namespace FiveLineRace
                 ui.SetHud(Score, Best, Coins, Speed, dailyRun);
                 ui.SetStatus(StatusLine());
                 PushAbilityHud();
+                TickMissions();
             }
             else if (State == Game2State.Choosing)
             {
@@ -481,6 +490,7 @@ namespace FiveLineRace
             dailySubmitted = false;
             repeatAllowed = true;
             runRng = new System.Random(daily ? G2Daily.Seed : Environment.TickCount);
+            missions = G2Mission.Create(runRng);
 
             if (carVisual != null) carVisual.SetActive(true);
 
@@ -703,6 +713,12 @@ namespace FiveLineRace
             boostMul = 1f;
             upgradeOffer = null;
 
+            missionToastLeft = 0f;
+            missionToastText = string.Empty;
+            abilityUses = 0;
+            pickupUses = 0;
+            riskEvents = 0;
+
             if (slipFx != null) slipFx.SetActive(false);
             if (upgradeFx != null) upgradeFx.Clear();
             if (ui != null) ui.SetStatus(string.Empty);
@@ -767,6 +783,7 @@ namespace FiveLineRace
             comboCount++;
             comboExpireAt = Time.time + 2.6f;
             riskBonus += Mathf.RoundToInt(points * multiplier);
+            riskEvents++;
 
             if (ui != null) ui.SetStatus(StatusLine());
         }
@@ -831,6 +848,59 @@ namespace FiveLineRace
         static string JoinStatus(string line, string part)
         {
             return line.Length == 0 ? part : line + " · " + part;
+        }
+
+        // ---------- Миссии заезда ----------
+
+        int MissionProgress(MissionKind kind)
+        {
+            switch (kind)
+            {
+                case MissionKind.Coins: return Coins;
+                case MissionKind.Distance: return Mathf.FloorToInt(Distance);
+                case MissionKind.Ability: return abilityUses;
+                case MissionKind.Risk: return riskEvents;
+                default: return pickupUses;
+            }
+        }
+
+        /// <summary>
+        /// Проверяет миссии, начисляет награды и выводит в HUD одну
+        /// ближайшую незакрытую цель. Выполненные цели не повторяются.
+        /// </summary>
+        void TickMissions()
+        {
+            if (missions == null || ui == null) return;
+
+            for (int i = 0; i < missions.Length; i++)
+            {
+                var mission = missions[i];
+                if (mission.done) continue;
+                if (MissionProgress(mission.kind) < mission.target) continue;
+
+                mission.done = true;
+                G2Wallet.Add(mission.reward);
+                G2Audio.Play(Sfx.Coin);
+                missionToastLeft = 2.6f;
+                missionToastText = "МИССИЯ ВЫПОЛНЕНА +" + mission.reward;
+            }
+
+            if (missionToastLeft > 0f)
+            {
+                missionToastLeft = Mathf.Max(0f, missionToastLeft - Time.deltaTime);
+                ui.SetMission(missionToastText, true);
+                return;
+            }
+
+            for (int i = 0; i < missions.Length; i++)
+            {
+                var mission = missions[i];
+                if (mission.done) continue;
+                ui.SetMission("МИССИЯ: " + G2Mission.Text(mission, MissionProgress(mission.kind)), false);
+                return;
+            }
+
+            ui.SetMission("ВСЕ МИССИИ ВЫПОЛНЕНЫ", true);
         }
 
         void OpenUpgrade()
@@ -1383,6 +1453,8 @@ namespace FiveLineRace
         /// <summary>Эффект подобранного бонуса. Ремонт на полных жизнях даёт очки.</summary>
         void ApplyPickup(PickupKind kind)
         {
+            pickupUses++;
+
             switch (kind)
             {
                 case PickupKind.Repair:
@@ -1554,6 +1626,7 @@ namespace FiveLineRace
             abilityTotal = G2Ability.Duration(abilityKind);
             abilityLeft = abilityTotal;
             airLaneChanges = 0;
+            abilityUses++;
             Debug.Log("[FiveLineRace] Спецприём: " + abilityKind + " на " + Distance.ToString("0") + " м");
 
             switch (abilityKind)

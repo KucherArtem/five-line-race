@@ -22,6 +22,7 @@ namespace FiveLineRace
         Text crashPrompt;
         Text speedPop;
         Text statusText;
+        Text missionText;
         bool dailyMode;
         Text menuCarText;
         Text recordsHint;
@@ -161,6 +162,11 @@ namespace FiveLineRace
             statusText = MakeText(root, "Status", "", 30, G2.Gold,
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -146f), new Vector2(1000f, 42f));
             statusText.gameObject.SetActive(false);
+
+            // Текущая миссия заезда — одной строкой, чтобы не загромождать HUD.
+            missionText = MakeText(root, "Mission", "", 26, new Color(0.55f, 0.82f, 1f, 0.82f),
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -190f), new Vector2(1000f, 38f));
+            missionText.gameObject.SetActive(false);
 
             // ---------- Жизни: покрышки на трассе ----------
             BuildLives(root);
@@ -2182,6 +2188,18 @@ namespace FiveLineRace
             statusText.gameObject.SetActive(!string.IsNullOrEmpty(text));
         }
 
+        /// <summary>Строка миссии под комбо: обычный прогресс или золотое «выполнено».</summary>
+        public void SetMission(string text, bool done)
+        {
+            if (missionText == null) return;
+
+            if (missionText.text != text) missionText.text = text;
+            missionText.color = done
+                ? G2.GoldLight
+                : new Color(0.55f, 0.82f, 1f, 0.82f);
+            missionText.gameObject.SetActive(!string.IsNullOrEmpty(text));
+        }
+
         public void ShowMenu(bool show)
         {
             menuPanel.SetActive(show);
@@ -2276,6 +2294,7 @@ namespace FiveLineRace
             speedText.text = "0 КМ/Ч";
             speedPop.color = new Color(1f, 1f, 1f, 0f);
             SetStatus(string.Empty);
+            SetMission(string.Empty, false);
         }
 
         public void SetLives(int lives)
