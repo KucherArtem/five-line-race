@@ -29,6 +29,14 @@ namespace FiveLineRace
 
         public Transform visual;
 
+        // Перестроение: машина плавно меняет полосу, мигая поворотником.
+        public bool weaving;
+        public int lane;
+        public float weaveTarget;
+        public float weaveDelay;
+        public float weaveSpeed = 1.2f;
+        public GameObject turnSignal;
+
         // Опасный обгон уже засчитан в комбо: второй раз за то же препятствие не начисляем.
         public bool riskScored;
 
@@ -38,6 +46,23 @@ namespace FiveLineRace
         {
             var gm = Game2Manager.Instance;
             if (gm == null) return;
+
+            if (weaving)
+            {
+                if (weaveDelay > 0f)
+                {
+                    weaveDelay -= Time.deltaTime;
+                }
+                else if (Mathf.Abs(baseX - weaveTarget) > 0.01f)
+                {
+                    baseX = Mathf.MoveTowards(baseX, weaveTarget, weaveSpeed * Time.deltaTime);
+                }
+                else
+                {
+                    weaving = false;
+                    if (turnSignal != null) turnSignal.SetActive(false);
+                }
+            }
 
             float dy = gm.ScrollSpeed * relativeSpeed * Time.deltaTime;
             var p = transform.position;

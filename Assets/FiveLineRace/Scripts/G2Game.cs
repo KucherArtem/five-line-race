@@ -988,9 +988,36 @@ namespace FiveLineRace
                 lanes[j] = tmp;
             }
 
+            var rowObstacles = new List<Mover2D>(blocked);
             for (int i = 0; i < blocked; i++)
             {
-                SpawnObstacle(lanes[i]);
+                var spawned = SpawnObstacle(lanes[i]);
+                if (spawned != null) rowObstacles.Add(spawned);
+            }
+
+            // Иногда легковушка перестраивается в свободную полосу:
+            // игрок должен читать не только ряд, но и мигающий поворотник.
+            if (Distance > 60f && rowObstacles.Count > 0 && Rand() < 0.35f)
+            {
+                for (int attempt = 0; attempt < 4; attempt++)
+                {
+                    var car = rowObstacles[RandInt(0, rowObstacles.Count)];
+                    if (car == null || car.kind != ObstacleKind.Car) continue;
+
+                    int target = -1;
+                    for (int i = blocked; i < lanes.Count; i++)
+                    {
+                        if (Mathf.Abs(lanes[i] - car.lane) == 1)
+                        {
+                            target = lanes[i];
+                            break;
+                        }
+                    }
+
+                    if (target < 0) continue;
+                    StartWeave(car, target);
+                    break;
+                }
             }
 
             // Монеты в свободной полосе.
@@ -1029,7 +1056,7 @@ namespace FiveLineRace
             }
         }
 
-        void SpawnObstacle(int lane)
+        Mover2D SpawnObstacle(int lane)
         {
             var go = new GameObject("Obstacle");
             go.transform.SetParent(worldRoot, false);
@@ -1100,7 +1127,39 @@ namespace FiveLineRace
                 }
             }
 
+            mover.lane = lane;
             obstacles.Add(mover);
+            return mover;
+        }
+
+        /// <summary>Плавное перестроение с мигающим поворотником.</summary>
+        void StartWeave(Mover2D mover, int targetLane)
+        {
+            int dir = targetLane > mover.lane ? 1 : -1;
+
+            mover.weaving = true;
+            mover.weaveTarget = G2.LaneX(targetLane);
+            mover.weaveDelay = Rand(0.5f, 1.2f);
+            mover.weaveSpeed = G2.LaneWidth / Rand(1f, 1.5f);
+
+            // Поворотник на стороне перестроения: два огня, спереди и сзади,
+            // чтобы намерение машины читалось заранее.
+            var signalRoot = new GameObject("TurnSignal");
+            signalRoot.transform.SetParent(mover.transform, false);
+
+            Color amber = new Color(1f, 0.6f, 0.1f);
+            G2Quad.Create(signalRoot.transform, "SideStrip",
+                dir * 0.49f, 0f, 0.07f, 1.45f, amber, -0.43f);
+            G2Quad.Create(signalRoot.transform, "SignalFront",
+                dir * 0.47f, 0.68f, 0.24f, 0.14f, amber, -0.42f);
+            G2Quad.Create(signalRoot.transform, "SignalRear",
+                dir * 0.47f, -0.62f, 0.24f, 0.14f, amber, -0.42f);
+
+            var blink = signalRoot.AddComponent<Blink2D>();
+            blink.period = 0.5f;
+            blink.duty = 0.55f;
+
+            mover.turnSignal = signalRoot;
         }
 
         void SpawnCoins(int lane)
