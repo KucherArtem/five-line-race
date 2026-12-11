@@ -24,6 +24,9 @@ namespace FiveLineRace
         Text speedPop;
         Text statusText;
         Text missionText;
+        Text districtText;
+        CanvasGroup districtGroup;
+        float districtHideAt;
         bool dailyMode;
         Text menuCarText;
         Text recordsHint;
@@ -168,6 +171,15 @@ namespace FiveLineRace
             missionText = MakeText(root, "Mission", "", 26, new Color(0.55f, 0.82f, 1f, 0.82f),
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -190f), new Vector2(1000f, 38f));
             missionText.gameObject.SetActive(false);
+
+            // Название квартала: появляется на пару секунд при въезде.
+            districtText = MakeText(root, "District", "", 42, G2.Cyan,
+                center, center, new Vector2(0f, 560f), new Vector2(1100f, 70f));
+            AddShadow(districtText, new Color(0f, 0.45f, 0.65f, 0.8f), new Vector2(0f, -4f));
+            districtGroup = districtText.gameObject.AddComponent<CanvasGroup>();
+            districtGroup.alpha = 0f;
+            districtGroup.blocksRaycasts = false;
+            districtGroup.interactable = false;
 
             // ---------- Жизни: покрышки на трассе ----------
             BuildLives(root);
@@ -1036,6 +1048,8 @@ namespace FiveLineRace
 
         void Update()
         {
+            TickDistrict();
+
             if (!nickEditing) return;
 
             Input2D.EnsureTick();
@@ -2204,6 +2218,31 @@ namespace FiveLineRace
             missionText.gameObject.SetActive(!string.IsNullOrEmpty(text));
         }
 
+        /// <summary>Показывает название нового квартала и плавно убирает его.</summary>
+        public void ShowDistrict(string name, Color accent)
+        {
+            if (districtText == null || districtGroup == null) return;
+
+            districtText.text = "КВАРТАЛ · " + name;
+            districtText.color = accent;
+            districtGroup.alpha = 1f;
+            districtHideAt = Time.unscaledTime + 2.1f;
+        }
+
+        public void HideDistrict()
+        {
+            if (districtGroup == null) return;
+            districtGroup.alpha = 0f;
+        }
+
+        void TickDistrict()
+        {
+            if (districtGroup == null || districtGroup.alpha <= 0f) return;
+
+            float left = districtHideAt - Time.unscaledTime;
+            districtGroup.alpha = left <= 0f ? 0f : Mathf.Clamp01(left / 0.7f);
+        }
+
         public void ShowMenu(bool show)
         {
             menuPanel.SetActive(show);
@@ -2303,6 +2342,7 @@ namespace FiveLineRace
             speedPop.color = new Color(1f, 1f, 1f, 0f);
             SetStatus(string.Empty);
             SetMission(string.Empty, false);
+            HideDistrict();
         }
 
         public void SetLives(int lives)

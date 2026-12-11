@@ -37,6 +37,8 @@ namespace FiveLineRace
         CameraShake2D shake;
         UIManager2D ui;
         Transform worldRoot;
+        CityZone2D city;
+        int district = -1;
 
         readonly List<Mover2D> obstacles = new List<Mover2D>();
         readonly List<GameObject> coins = new List<GameObject>();
@@ -157,6 +159,8 @@ namespace FiveLineRace
             WorldScroller2D scroller;
             var world = G2World.Build(out scroller);
             worldRoot = world.transform;
+            city = world.GetComponent<CityZone2D>();
+            if (city != null) city.SetDistrict(0, true);
 
             var carRoot = new GameObject("Player");
             carId = G2Cars.Selected;
@@ -289,6 +293,15 @@ namespace FiveLineRace
                 float nitro = abilityOn && abilityKind == AbilityKind.Nitro ? G2Ability.NitroBoost : 1f;
                 Speed = baseSpeed * speedMul * nitro * slipMul * boostMul;
                 Distance += Speed * dt;
+
+                int zone = G2City.ZoneIndex(Distance);
+                if (zone != district)
+                {
+                    district = zone;
+                    if (city != null) city.SetDistrict(zone, false);
+                    ui.ShowDistrict(G2City.Zones[zone].Name, G2City.Zones[zone].Accent);
+                }
+
                 G2Audio.SetEngine(Mathf.InverseLerp(G2.StartSpeed, G2.MaxSpeed, Speed), true);
 
                 // Каждые 500 м возвращаем по одной жизни, но не больше пяти.
@@ -496,6 +509,8 @@ namespace FiveLineRace
 
             car.ResetToCenter();
             Distance = 0f;
+            district = 0;
+            if (city != null) city.SetDistrict(0, true);
             camX = CameraTarget(0f);
             if (shake != null) shake.BasePosition = new Vector3(camX, 0f, -10f);
             Coins = 0;
@@ -523,6 +538,7 @@ namespace FiveLineRace
             ui.ShowDailyMode(daily);
             ui.SetStatus(string.Empty);
             ui.SetHud(0, Best, 0, Speed, daily);
+            ui.ShowDistrict(G2City.Zones[0].Name, G2City.Zones[0].Accent);
             PushAbilityHud();
 
             G2Audio.Play(Sfx.Start);
@@ -603,6 +619,8 @@ namespace FiveLineRace
             repeatAllowed = true;
 
             Distance = 0f;
+            district = 0;
+            if (city != null) city.SetDistrict(0, true);
             Speed = 0f;
             baseSpeed = 0f;
             speedMul = 1f;

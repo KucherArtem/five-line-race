@@ -13,9 +13,11 @@ namespace FiveLineRace
         {
             var root = new GameObject("World");
             var moving = new List<Transform>();
+            var tints = new List<CityZone2D.Tint>();
 
             // --- Фон ---
-            G2Quad.Create(root.transform, "Backdrop", 0f, 0f, 70f, 70f, G2.Night, 9f);
+            var backdrop = G2Quad.Create(root.transform, "Backdrop", 0f, 0f, 70f, 70f, G2.Night, 9f);
+            tints.Add(CityZone2D.Tint.Of(backdrop, CityZone2D.Kind.Backdrop, G2.Night));
 
             // --- Дорога, борта и тротуары ---
             // Это гладкие ленты: они изгибаются вслед за поворотами трассы
@@ -153,6 +155,7 @@ namespace FiveLineRace
                     var far = G2Quad.Create(root.transform, "FarBuilding", cx, y, w, h,
                         G2.BuildingFar, 6.8f);
                     moving.Add(far.transform);
+                    tints.Add(CityZone2D.Tint.Of(far, CityZone2D.Kind.FarBuilding, G2.BuildingFar));
 
                     int farRows = Mathf.Clamp(Mathf.FloorToInt(h / 1.5f), 1, 5);
                     for (int r = 0; r < farRows; r++)
@@ -163,6 +166,7 @@ namespace FiveLineRace
                             cx + Random.Range(-w * 0.3f, w * 0.3f), wy, 0.2f, 0.26f,
                             G2.WindowFar, 6.75f);
                         moving.Add(window.transform);
+                        tints.Add(CityZone2D.Tint.Of(window, CityZone2D.Kind.WindowFar, G2.WindowFar));
                     }
                 }
 
@@ -181,6 +185,7 @@ namespace FiveLineRace
                     var building = G2Quad.Create(root.transform, "Building", cx, y, w, h,
                         G2.Building, 6.6f);
                     moving.Add(building.transform);
+                    tints.Add(CityZone2D.Tint.Of(building, CityZone2D.Kind.Building, G2.Building));
 
                     // Неоновая полоса на ближнем к дороге торце.
                     Color neon = neonColors[Random.Range(0, neonColors.Length)];
@@ -188,17 +193,21 @@ namespace FiveLineRace
 
                     // Освещённая стена фасада: широкая полоса у ближней грани,
                     // чтобы дом читался на телефоне, а не только неоновая линия.
+                    Color facadeColor = G2.Lighten(G2.Building, 0.12f);
                     var facade = G2Quad.Create(root.transform, "Facade",
                         stripX + side * 0.25f, y, 0.46f, h * 0.94f,
-                        G2.Lighten(G2.Building, 0.12f), 6.58f);
+                        facadeColor, 6.58f);
                     moving.Add(facade.transform);
+                    tints.Add(CityZone2D.Tint.Of(facade, CityZone2D.Kind.Facade, facadeColor));
 
                     var strip = G2Quad.Create(root.transform, "NeonStrip", stripX, y,
                         0.07f, h * 0.8f, neon, 6.5f);
                     moving.Add(strip.transform);
+                    tints.Add(CityZone2D.Tint.Of(strip, CityZone2D.Kind.Neon, neon));
 
                     var stripCore = G2Quad.Create(root.transform, "NeonCore",
                         stripX, y, 0.025f, h * 0.74f, G2.Lighten(neon, 0.45f), 6.49f);
+                    tints.Add(CityZone2D.Tint.Of(stripCore, CityZone2D.Kind.NeonCore, G2.Lighten(neon, 0.45f)));
                     var neonPulse = stripCore.AddComponent<Pulse2D>();
                     neonPulse.speed = Random.Range(2.4f, 5.2f);
                     neonPulse.amount = 0.045f;
@@ -208,10 +217,12 @@ namespace FiveLineRace
                     // Козырёк над входом, обращённый к дороге. Он чуть впереди
                     // тротуара, поэтому его видно и на узком экране.
                     float awningY = y - h * 0.5f + Random.Range(0.5f, 1.4f);
+                    Color awningColor = awningColors[Random.Range(0, awningColors.Length)];
                     var awning = G2Quad.Create(root.transform, "Awning",
                         stripX - side * 0.18f, awningY, 0.44f, Random.Range(0.7f, 1.3f),
-                        awningColors[Random.Range(0, awningColors.Length)], 5.27f);
+                        awningColor, 5.27f);
                     moving.Add(awning.transform);
+                    tints.Add(CityZone2D.Tint.Of(awning, CityZone2D.Kind.Awning, awningColor));
 
                     // Свет из витрины мягко ложится на тротуар.
                     var shopGlow = G2Quad.CreateSoft(root.transform, "ShopGlow",
@@ -224,10 +235,12 @@ namespace FiveLineRace
                     moving.Add(shopGlow.transform);
 
                     // Вентиляция на крыше ближней к дороге части дома.
+                    Color roofColor = G2.Darken(G2.Building, 0.7f);
                     var roofUnit = G2Quad.Create(root.transform, "RoofUnit",
                         stripX + side * Random.Range(0.2f, 0.5f), y + h * 0.5f - 0.9f,
-                        0.7f, 0.55f, G2.Darken(G2.Building, 0.7f), 6.55f);
+                        0.7f, 0.55f, roofColor, 6.55f);
                     moving.Add(roofUnit.transform);
+                    tints.Add(CityZone2D.Tint.Of(roofUnit, CityZone2D.Kind.Roof, roofColor));
 
                     // Окна на освещённом фасаде.
                     int rows = Mathf.Clamp(Mathf.FloorToInt(h / 0.85f), 1, 6);
@@ -238,6 +251,7 @@ namespace FiveLineRace
                         float wx = stripX + side * Random.Range(0.14f, band);
                         var window = G2Quad.Create(root.transform, "Window",
                             wx, wy, 0.24f, 0.32f, G2.Window, 6.55f);
+                        tints.Add(CityZone2D.Tint.Of(window, CityZone2D.Kind.Window, G2.Window));
                         if (Random.value < 0.16f)
                         {
                             var flicker = window.AddComponent<Flicker2D>();
@@ -256,9 +270,11 @@ namespace FiveLineRace
                         {
                             float wy = y - h * 0.5f + 0.55f + r * 0.85f;
                             float wx = stripX + side * Random.Range(dimMin, dimMax);
+                            Color dimColor = G2.Darken(G2.Window, 0.55f);
                             var window = G2Quad.Create(root.transform, "WindowDim",
-                                wx, wy, 0.22f, 0.3f, G2.Darken(G2.Window, 0.55f), 6.54f);
+                                wx, wy, 0.22f, 0.3f, dimColor, 6.54f);
                             moving.Add(window.transform);
+                            tints.Add(CityZone2D.Tint.Of(window, CityZone2D.Kind.WindowFar, dimColor));
                         }
                     }
                 }
@@ -325,10 +341,12 @@ namespace FiveLineRace
                     var canopy = G2Quad.CreateCircle(root.transform, "Canopy", x, y, 0.95f, 20,
                         G2.TreeDark, 5.11f);
                     moving.Add(canopy.transform);
+                    tints.Add(CityZone2D.Tint.Of(canopy, CityZone2D.Kind.Tree, G2.TreeDark));
 
                     var canopyTop = G2Quad.CreateCircle(root.transform, "CanopyTop", x, y + 0.05f, 0.58f, 18,
                         G2.TreeLight, 5.1f);
                     moving.Add(canopyTop.transform);
+                    tints.Add(CityZone2D.Tint.Of(canopyTop, CityZone2D.Kind.Tree, G2.TreeLight));
                 }
 
                 for (int i = 0; i < 2; i++)
@@ -353,6 +371,10 @@ namespace FiveLineRace
                     moving.Add(barBottom.transform);
                     moving.Add(barLeft.transform);
                     moving.Add(barRight.transform);
+                    tints.Add(CityZone2D.Tint.Of(barTop, CityZone2D.Kind.Neon, neon));
+                    tints.Add(CityZone2D.Tint.Of(barBottom, CityZone2D.Kind.Neon, neon));
+                    tints.Add(CityZone2D.Tint.Of(barLeft, CityZone2D.Kind.Neon, neon));
+                    tints.Add(CityZone2D.Tint.Of(barRight, CityZone2D.Kind.Neon, neon));
                 }
             }
 
@@ -365,6 +387,9 @@ namespace FiveLineRace
                     new Color(0.24f, 0.28f, 0.4f), 4.8f);
                 moving.Add(streak.transform);
             }
+
+            var zones = root.AddComponent<CityZone2D>();
+            zones.Init(tints);
 
             scroller = root.AddComponent<WorldScroller2D>();
             scroller.Init(moving.ToArray());
