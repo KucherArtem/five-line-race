@@ -28,7 +28,7 @@ namespace FiveLineRace
         // --- Скорость (метры в секунду) ---
         public const float StartSpeed = 15f;
         public const float MaxSpeed = 45f;
-        public const float Acceleration = 0.55f;
+        public const float Acceleration = 0.4f;
         public const float MenuSpeed = 11f;
 
         // --- Повороты трассы ---

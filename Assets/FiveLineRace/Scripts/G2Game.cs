@@ -460,7 +460,7 @@ namespace FiveLineRace
             yield return new WaitForSecondsRealtime(0.6f);
             if (State == Game2State.Crashed)
             {
-                ui.ShowCrash(true, Score, Best, crashPlace, repeatAllowed, dailyRun);
+                ui.ShowCrash(true, Score, Best, crashPlace, repeatAllowed, dailyRun, Coins);
             }
         }
 

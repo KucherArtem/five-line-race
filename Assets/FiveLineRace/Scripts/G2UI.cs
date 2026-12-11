@@ -17,6 +17,7 @@ namespace FiveLineRace
         Text coinText;
         Text crashScoreText;
         Text crashBestText;
+        Text crashWalletText;
         Text crashPlaceText;
         Text menuPrompt;
         Text crashPrompt;
@@ -141,11 +142,11 @@ namespace FiveLineRace
             Vector2 center = new Vector2(0.5f, 0.5f);
 
             // ---------- HUD ----------
-            scoreText = MakeText(root, "Score", "0 М", 104, Color.white,
+            scoreText = MakeText(root, "Score", "0 ОЧК.", 104, Color.white,
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -28f), new Vector2(860f, 170f));
             AddShadow(scoreText, new Color(0f, 0.45f, 0.65f, 0.85f), new Vector2(0f, -7f));
 
-            bestText = MakeText(root, "Best", "РЕКОРД 0 М", 34, SubText,
+            bestText = MakeText(root, "Best", "РЕКОРД 0 ОЧК.", 34, SubText,
                 new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(40f, -40f), new Vector2(560f, 50f), TextAnchor.MiddleLeft);
 
             coinText = MakeText(root, "Coins", "◆ 0", 34, G2.Gold,
@@ -226,14 +227,17 @@ namespace FiveLineRace
                 new Vector2(0f, 380f), new Vector2(1000f, 220f));
             AddShadow(crashTitle, new Color(0.45f, 0f, 0.25f, 0.8f), new Vector2(0f, -8f));
 
-            MakeText(crash, "ScoreLabel", "ДИСТАНЦИЯ", 38, SubText, center, center,
+            MakeText(crash, "ScoreLabel", "ОЧКИ", 38, SubText, center, center,
                 new Vector2(0f, 205f), new Vector2(800f, 60f));
 
-            crashScoreText = MakeText(crash, "Score", "0 М", 140, Color.white, center, center,
+            crashScoreText = MakeText(crash, "Score", "0 ОЧК.", 140, Color.white, center, center,
                 new Vector2(0f, 90f), new Vector2(900f, 180f));
 
-            crashBestText = MakeText(crash, "Best", "РЕКОРД 0 М", 44, G2.Cyan, center, center,
+            crashBestText = MakeText(crash, "Best", "РЕКОРД 0 ОЧК.", 44, G2.Cyan, center, center,
                 new Vector2(0f, -60f), new Vector2(900f, 70f));
+
+            crashWalletText = MakeText(crash, "Wallet", "◆ 0 В КОПИЛКЕ", 30, G2.Gold, center, center,
+                new Vector2(0f, -108f), new Vector2(900f, 44f));
 
             crashPlaceText = MakeText(crash, "Place", "", 34, G2.Cyan, center, center,
                 new Vector2(0f, -150f), new Vector2(900f, 50f));
@@ -333,7 +337,7 @@ namespace FiveLineRace
                 new Vector2(0f, 790f), new Vector2(1040f, 150f));
             AddShadow(title, new Color(0f, 0.5f, 0.7f, 0.7f), new Vector2(0f, -6f));
 
-            MakeText(panel, "Sub", "МАШИНЫ ОТКРЫВАЮТСЯ РЕКОРДАМИ", 28, SubText, center, center,
+            MakeText(panel, "Sub", "МАШИНЫ ОТКРЫВАЮТСЯ ОЧКАМИ", 28, SubText, center, center,
                 new Vector2(0f, 700f), new Vector2(1000f, 50f));
 
             int count = G2Cars.All.Length;
@@ -1231,7 +1235,7 @@ namespace FiveLineRace
             recordsEmpty.gameObject.SetActive(list.Count == 0);
 
             int best = Game2Manager.Instance != null ? Game2Manager.Instance.Best : 0;
-            recordsHint.text = "ЛУЧШИЙ РЕЗУЛЬТАТ: " + best + " М   ·   СЧЁТ = МЕТРЫ + 25 ◆";
+            recordsHint.text = "ЛУЧШИЙ РЕЗУЛЬТАТ: " + best + " ОЧК.   ·   СЧЁТ = МЕТРЫ + 25 ◆";
 
             for (int r = 0; r < RecordRows; r++)
             {
@@ -1294,14 +1298,14 @@ namespace FiveLineRace
                 }
                 else
                 {
-                    carStatus[i].text = "РЕКОРД " + G2Cars.All[i].RequiredBest + " М";
+                    carStatus[i].text = "НУЖНО " + G2Cars.All[i].RequiredBest + " ОЧК.";
                     carStatus[i].color = FaintText;
                 }
             }
 
             if (carsHint != null)
             {
-                carsHint.text = "ВАШ РЕКОРД: " + best + " М" + AbilitySuffix(selected);
+                carsHint.text = "ВАШ РЕКОРД: " + best + " ОЧК." + AbilitySuffix(selected);
                 carsHint.color = FaintText;
             }
 
@@ -1314,7 +1318,7 @@ namespace FiveLineRace
 
             if (!G2Cars.Select(index, best))
             {
-                carsHint.text = "НУЖЕН РЕКОРД " + G2Cars.All[index].RequiredBest + " М";
+                carsHint.text = "НУЖНО " + G2Cars.All[index].RequiredBest + " ОЧК.";
                 carsHint.color = G2.Gold;
                 return;
             }
@@ -2172,8 +2176,8 @@ namespace FiveLineRace
         {
             if (dailyMode) daily = true;
 
-            scoreText.text = score + " М";
-            bestText.text = daily ? "ЗАЕЗД ДНЯ" : "РЕКОРД " + best + " М";
+            scoreText.text = score + " ОЧК.";
+            bestText.text = daily ? "ЗАЕЗД ДНЯ" : "РЕКОРД " + best + " ОЧК.";
             bestText.color = daily ? G2.Gold : SubText;
             coinText.text = "◆ " + coins;
             speedText.text = Mathf.RoundToInt(speed * 3.6f) + " КМ/Ч";
@@ -2211,7 +2215,7 @@ namespace FiveLineRace
         }
 
         public void ShowCrash(bool show, int score, int best, int place = 0,
-            bool repeat = true, bool daily = false)
+            bool repeat = true, bool daily = false, int runCoins = 0)
         {
             if (show)
             {
@@ -2219,10 +2223,13 @@ namespace FiveLineRace
                 crashTitle.text = "АВАРИЯ";
                 crashTitle.color = G2.Magenta;
                 SetTitleShadow(new Color(0.45f, 0f, 0.25f, 0.8f));
-                crashScoreText.text = score + " М";
+                crashScoreText.text = score + " ОЧК.";
                 crashBestText.text = daily
-                    ? "ЗАЕЗД ДНЯ: " + score + " М"
-                    : "РЕКОРД " + best + " М";
+                    ? "ЗАЕЗД ДНЯ: " + score + " ОЧК."
+                    : "РЕКОРД " + best + " ОЧК.";
+                crashWalletText.text = runCoins > 0
+                    ? "◆ +" + runCoins + " · В КОПИЛКЕ " + G2Wallet.Coins
+                    : "◆ " + G2Wallet.Coins + " В КОПИЛКЕ";
                 highlightPlace = place;
 
                 if (place > 0)
@@ -2262,8 +2269,9 @@ namespace FiveLineRace
                 crashTitle.text = "ПАУЗА";
                 crashTitle.color = G2.Cyan;
                 SetTitleShadow(new Color(0f, 0.5f, 0.7f, 0.7f));
-                crashScoreText.text = score + " М";
-                crashBestText.text = daily ? "ЗАЕЗД ДНЯ" : "РЕКОРД " + best + " М";
+                crashScoreText.text = score + " ОЧК.";
+                crashBestText.text = daily ? "ЗАЕЗД ДНЯ" : "РЕКОРД " + best + " ОЧК.";
+                crashWalletText.text = "◆ " + G2Wallet.Coins + " В КОПИЛКЕ";
                 crashPlaceText.text = string.Empty;
                 highlightPlace = 0;
                 CancelNickEdit();
@@ -2289,7 +2297,7 @@ namespace FiveLineRace
 
         public void ResetHud()
         {
-            scoreText.text = "0 М";
+            scoreText.text = "0 ОЧК.";
             coinText.text = "◆ 0";
             speedText.text = "0 КМ/Ч";
             speedPop.color = new Color(1f, 1f, 1f, 0f);

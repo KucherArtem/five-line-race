@@ -15,7 +15,7 @@ namespace FiveLineRace
     }
 
     /// <summary>
-    /// Описание машины: имя, тип силуэта, цвет, рекорд для открытия
+    /// Описание машины: имя, тип силуэта, цвет, очки для открытия
     /// и полуразмеры для столкновений (кузов грузовика длиннее легковушки).
     /// </summary>
     public class CarSkin
@@ -76,7 +76,7 @@ namespace FiveLineRace
             return best >= All[index].RequiredBest;
         }
 
-        /// <summary>Выбирает машину, если она открыта по рекорду.</summary>
+        /// <summary>Выбирает машину, если она открыта по очкам.</summary>
         public static bool Select(int index, int best)
         {
             if (!IsUnlocked(index, best)) return false;
