@@ -79,6 +79,10 @@ namespace FiveLineRace
         bool dailySubmitted;
         bool repeatAllowed = true;
 
+        // Режим и время заезда: спринт финиширует на 1000 м, «натиск» плотнее.
+        RunMode mode = RunMode.Classic;
+        float runTime;
+
         // --- Комбо за риск ---
         int comboCount;
         float comboExpireAt;
@@ -292,12 +296,20 @@ namespace FiveLineRace
                 speedMul = Mathf.MoveTowards(speedMul, 1f, G2.SpeedMulReturn * dt);
                 boostMul = Mathf.MoveTowards(boostMul, boostLeft > 0f ? G2Pickup.BoostMul : 1f, dt * 2.4f);
 
+                runTime += dt;
+
                 TickSlipstream(dt);
 
                 // Нитро спорткара: +35% к скорости на время действия.
                 float nitro = abilityOn && abilityKind == AbilityKind.Nitro ? G2Ability.NitroBoost : 1f;
                 Speed = baseSpeed * speedMul * nitro * slipMul * boostMul;
                 Distance += Speed * dt;
+
+                if (mode == RunMode.Sprint && Distance >= G2Modes.SprintGoal)
+                {
+                    FinishSprint();
+                    return;
+                }
 
                 int zone = G2City.ZoneIndex(Distance);
                 if (zone != district)
@@ -314,7 +326,7 @@ namespace FiveLineRace
                 // Каждые 500 м возвращаем по одной жизни, но не больше пяти.
                 if (Distance >= nextLifeAt)
                 {
-                    nextLifeAt += G2.LifeEveryMeters;
+                    nextLifeAt += G2.LifeEveryMeters * G2Modes.LifeScale(mode);
                     if (Lives < G2.MaxLives)
                     {
                         Lives++;
@@ -335,13 +347,14 @@ namespace FiveLineRace
                     if (spawnTimer <= 0f)
                     {
                         SpawnRow();
-                        spawnTimer = (12f + Speed * 0.55f) / Mathf.Max(1f, Speed);
+                        spawnTimer = (12f + Speed * 0.55f) / Mathf.Max(1f, Speed) *
+                            G2Modes.SpawnScale(mode);
                     }
 
                     CheckHits();
                 }
 
-                ui.SetHud(Score, Best, Coins, Speed, dailyRun);
+                ui.SetHud(Score, Best, Coins, Speed, dailyRun, mode, Mathf.FloorToInt(Distance));
                 ui.SetStatus(StatusLine());
                 PushAbilityHud();
                 TickMissions();
@@ -368,7 +381,7 @@ namespace FiveLineRace
             else
             {
                 Speed = Mathf.MoveTowards(Speed, 0f, 28f * Time.deltaTime);
-                ui.SetHud(Score, Best, Coins, Speed, dailyRun);
+                ui.SetHud(Score, Best, Coins, Speed, dailyRun, mode, Mathf.FloorToInt(Distance));
                 G2Audio.SetEngine(0f, false);
 
                 if (repeatAllowed && !pointerOnButton && !pressConsumed && !ui.OverlayOpen &&
@@ -419,6 +432,8 @@ namespace FiveLineRace
         /// </summary>
         void CommitBest()
         {
+            // Общий рекорд и открытие машин — только в классике.
+            if (mode != RunMode.Classic) return;
             if (Score <= Best) return;
 
             Best = Score;
@@ -495,7 +510,11 @@ namespace FiveLineRace
 
             CommitBest();
 
-            crashPlace = G2Records.Submit(G2Nick.Value, Score, Mathf.FloorToInt(Distance), Coins, out crashRecordId);
+            if (mode == RunMode.Rush) G2Modes.SubmitRush(Score);
+
+            crashPlace = mode == RunMode.Classic
+                ? G2Records.Submit(G2Nick.Value, Score, Mathf.FloorToInt(Distance), Coins, out crashRecordId)
+                : 0;
 
             car.Crash();
             if (shake != null) shake.Shake(0.45f, 0.35f);
@@ -536,6 +555,36 @@ namespace FiveLineRace
             }
         }
 
+        /// <summary>
+        /// Финиш спринта: дистанция пройдена, время фиксируется в личный рекорд.
+        /// Общий рекорд, таблица и открытие машин не меняются — это отдельный режим.
+        /// </summary>
+        void FinishSprint()
+        {
+            if (State != Game2State.Playing) return;
+
+            ResetAbilityState();
+            ResetRunBonuses();
+            G2Wallet.Flush();
+
+            bool record = G2Modes.SubmitSprint(runTime);
+
+            State = Game2State.Finished;
+            crashTime = Time.unscaledTime;
+
+            G2Audio.Play(Sfx.Life);
+            G2Audio.SetEngine(0f, false);
+            ui.SetStatus(string.Empty);
+            ui.ShowLives(false);
+            ui.ShowHud(false);
+            ui.ShowControlPad(false);
+            ui.ShowPauseButton(false);
+            ui.ShowAbility(false);
+            if (ghostVisual != null) ghostVisual.SetActive(false);
+
+            ui.ShowFinish(runTime, G2Modes.SprintBestSeconds, record, Score, Coins);
+        }
+
         public void StartRun()
         {
             StartRun(false);
@@ -561,6 +610,8 @@ namespace FiveLineRace
             dailyRun = daily;
             dailySubmitted = false;
             repeatAllowed = true;
+            mode = daily ? RunMode.Classic : G2Modes.Selected;
+            runTime = 0f;
             runRng = new System.Random(daily ? G2Daily.Seed : Environment.TickCount);
             missions = G2Mission.Create(runRng);
 
@@ -572,20 +623,20 @@ namespace FiveLineRace
             if (city != null) city.SetDistrict(0, true);
 
             ghostTime = 0f;
-            ghostTrack = G2Ghost.Load(Best);
+            ghostTrack = mode == RunMode.Classic ? G2Ghost.Load(Best) : null;
             ghostRecorder = new GhostRecorder(carId);
             PrepareGhostVisual();
             camX = CameraTarget(0f);
             if (shake != null) shake.BasePosition = new Vector3(camX, 0f, -10f);
             Coins = 0;
             Lives = G2.StartLives;
-            nextLifeAt = G2.LifeEveryMeters;
+            nextLifeAt = G2.LifeEveryMeters * G2Modes.LifeScale(mode);
             nextUpgradeAt = G2Upgrade.DistanceStep;
             nextPickupAt = 70f;
             invulnerableUntil = 0f;
-            baseSpeed = G2.StartSpeed;
+            baseSpeed = G2.StartSpeed * G2Modes.StartSpeedMul(mode);
             speedMul = 1f;
-            Speed = G2.StartSpeed;
+            Speed = baseSpeed;
             spawnTimer = 1.1f;
 
             ui.ShowMenu(false);
@@ -601,7 +652,7 @@ namespace FiveLineRace
             ui.ShowAbility(true);
             ui.ShowDailyMode(daily);
             ui.SetStatus(string.Empty);
-            ui.SetHud(0, Best, 0, Speed, daily);
+            ui.SetHud(0, Best, 0, Speed, daily, mode, 0);
             ui.ShowDistrict(G2City.Zones[0].Name, G2City.Zones[0].Accent);
             PushAbilityHud();
 
@@ -669,6 +720,7 @@ namespace FiveLineRace
             // в рекорд: иначе открытие машин «терялось».
             SubmitDailyIfNeeded();
             CommitBest();
+            if (mode == RunMode.Rush) G2Modes.SubmitRush(Score);
             G2Wallet.Flush();
 
             ClearSpawned();

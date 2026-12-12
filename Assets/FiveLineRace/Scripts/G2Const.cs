@@ -134,6 +134,7 @@ namespace FiveLineRace
         Playing,
         Choosing,
         Paused,
-        Crashed
+        Crashed,
+        Finished
     }
 }

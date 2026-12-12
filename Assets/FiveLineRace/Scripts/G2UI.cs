@@ -58,6 +58,12 @@ namespace FiveLineRace
         UiButton crashResumeButton;
         UiButton pauseButton;
         UiButton dailyButton;
+        UiButton[] modeButtons;
+        Text menuModeHint;
+
+        // Что показывает HUD: режим и пройденные метры (для спринта).
+        RunMode hudMode = RunMode.Classic;
+        int hudDistance;
 
         // --- Выбор усиления по ходу заезда ---
         GameObject upgradePanel;
@@ -217,12 +223,22 @@ namespace FiveLineRace
             menuSubText = MakeText(menu, "Sub", G2Controls.MenuHint(G2Controls.Mode), 40, SubText, center, center,
                 new Vector2(0f, 20f), new Vector2(1000f, 70f));
 
-            MakeText(menu, "Bonuses", "КРАСНЫЙ ЛЮК +5%  ·  ЗЕЛЁНЫЙ -5%", 30, FaintText, center, center,
-                new Vector2(0f, -88f), new Vector2(1000f, 46f));
+            // Переключатель режимов: три компактные кнопки над выбором машины.
+            modeButtons = new UiButton[3];
+            for (int i = 0; i < modeButtons.Length; i++)
+            {
+                int index = i;
+                modeButtons[i] = MakeButton(menu, "Mode" + i, G2Modes.Name((RunMode)i),
+                    new Vector2(-335f + i * 335f, -86f), new Vector2(300f, 62f),
+                    delegate { SelectMode(index); }, 30);
+            }
+
+            menuModeHint = MakeText(menu, "ModeHint", G2Modes.Hint(G2Modes.Selected), 21, FaintText,
+                center, center, new Vector2(0f, -140f), new Vector2(1100f, 30f));
 
             menuCarText = MakeText(menu, "Car", "МАШИНА: " + G2Cars.All[G2Cars.Selected].Name +
                 AbilitySuffix(G2Cars.Selected), 32, SubText, center, center,
-                new Vector2(0f, -160f), new Vector2(1000f, 46f));
+                new Vector2(0f, -194f), new Vector2(1000f, 46f));
 
             MakeButton(menu, "CarsButton", "МАШИНЫ", new Vector2(0f, -282f), new Vector2(600f, 100f), OpenCars, 44);
             dailyButton = MakeButton(menu, "DailyButton", G2Daily.ButtonLabel(),
@@ -928,6 +944,40 @@ namespace FiveLineRace
 
             dailyButton.label.text = G2Daily.ButtonLabel();
             dailyButton.label.color = G2Daily.PlayedToday ? FaintText : Color.white;
+        }
+
+        /// <summary>Выбор режима в главном меню: классика, спринт или натиск.</summary>
+        void SelectMode(int index)
+        {
+            G2Modes.Select((RunMode)index);
+            RefreshModes();
+        }
+
+        /// <summary>Подсвечивает выбранный режим и обновляет подсказки.</summary>
+        void RefreshModes()
+        {
+            if (modeButtons != null)
+            {
+                for (int i = 0; i < modeButtons.Length; i++)
+                {
+                    UiButton button = modeButtons[i];
+                    if (button == null || button.label == null) continue;
+
+                    bool active = (int)G2Modes.Selected == i;
+                    button.label.color = active ? G2.Cyan : FaintText;
+
+                    var bg = button.rect != null ? button.rect.GetComponent<Image>() : null;
+                    if (bg != null)
+                    {
+                        bg.color = active
+                            ? new Color(0.05f, 0.16f, 0.26f, 0.98f)
+                            : new Color(0.04f, 0.07f, 0.13f, 0.95f);
+                    }
+                }
+            }
+
+            if (menuModeHint != null) menuModeHint.text = G2Modes.Hint(G2Modes.Selected);
+            if (menuPrompt != null) menuPrompt.text = G2Modes.StartHint(G2Modes.Selected);
         }
 
         /// <summary>Показывает в HUD, что идёт ежедневный заезд.</summary>
@@ -2192,13 +2242,38 @@ namespace FiveLineRace
             }
         }
 
-        public void SetHud(int score, int best, int coins, float speed, bool daily = false)
+        public void SetHud(int score, int best, int coins, float speed, bool daily = false,
+            RunMode mode = RunMode.Classic, int distance = 0)
         {
             if (dailyMode) daily = true;
 
+            hudMode = mode;
+            hudDistance = distance;
+
             scoreText.text = score + " ОЧК.";
-            bestText.text = daily ? "ЗАЕЗД ДНЯ" : "РЕКОРД " + best + " ОЧК.";
-            bestText.color = daily ? G2.Gold : SubText;
+
+            if (daily)
+            {
+                bestText.text = "ЗАЕЗД ДНЯ";
+                bestText.color = G2.Gold;
+            }
+            else if (mode == RunMode.Sprint)
+            {
+                bestText.text = "СПРИНТ · " + Mathf.Min(distance, G2Modes.SprintGoal) +
+                    " / " + G2Modes.SprintGoal + " М";
+                bestText.color = G2.Cyan;
+            }
+            else if (mode == RunMode.Rush)
+            {
+                bestText.text = "НАТИСК · РЕКОРД " + G2Modes.RushBest + " ОЧК.";
+                bestText.color = new Color(1f, 0.64f, 0.3f, 0.95f);
+            }
+            else
+            {
+                bestText.text = "РЕКОРД " + best + " ОЧК.";
+                bestText.color = SubText;
+            }
+
             coinText.text = "◆ " + coins;
             speedText.text = Mathf.RoundToInt(speed * 3.6f) + " КМ/Ч";
         }
@@ -2292,7 +2367,7 @@ namespace FiveLineRace
             if (show)
             {
                 RefreshDailyLabel();
-                if (menuPrompt != null) menuPrompt.text = "НАЖМИТЕ, ЧТОБЫ НАЧАТЬ";
+                RefreshModes();
             }
         }
 
@@ -2306,9 +2381,26 @@ namespace FiveLineRace
                 crashTitle.color = G2.Magenta;
                 SetTitleShadow(new Color(0.45f, 0f, 0.25f, 0.8f));
                 crashScoreText.text = score + " ОЧК.";
-                crashBestText.text = daily
-                    ? "ЗАЕЗД ДНЯ: " + score + " ОЧК."
-                    : "РЕКОРД " + best + " ОЧК.";
+                crashBestText.color = daily ? G2.Gold : G2.Cyan;
+
+                if (daily)
+                {
+                    crashBestText.text = "ЗАЕЗД ДНЯ: " + score + " ОЧК.";
+                }
+                else if (hudMode == RunMode.Sprint)
+                {
+                    crashBestText.text = "СПРИНТ · " + Mathf.Min(hudDistance, G2Modes.SprintGoal) +
+                        " / " + G2Modes.SprintGoal + " М";
+                }
+                else if (hudMode == RunMode.Rush)
+                {
+                    crashBestText.text = "НАТИСК · РЕКОРД " + G2Modes.RushBest + " ОЧК.";
+                    crashBestText.color = new Color(1f, 0.64f, 0.3f, 0.95f);
+                }
+                else
+                {
+                    crashBestText.text = "РЕКОРД " + best + " ОЧК.";
+                }
                 crashWalletText.text = runCoins > 0
                     ? "◆ +" + runCoins + " · В КОПИЛКЕ " + G2Wallet.Coins
                     : "◆ " + G2Wallet.Coins + " В КОПИЛКЕ";
@@ -2352,13 +2444,71 @@ namespace FiveLineRace
                 crashTitle.color = G2.Cyan;
                 SetTitleShadow(new Color(0f, 0.5f, 0.7f, 0.7f));
                 crashScoreText.text = score + " ОЧК.";
-                crashBestText.text = daily ? "ЗАЕЗД ДНЯ" : "РЕКОРД " + best + " ОЧК.";
+                crashBestText.color = daily ? G2.Gold : G2.Cyan;
+
+                if (daily)
+                {
+                    crashBestText.text = "ЗАЕЗД ДНЯ";
+                }
+                else if (hudMode == RunMode.Sprint)
+                {
+                    crashBestText.text = "СПРИНТ · " + Mathf.Min(hudDistance, G2Modes.SprintGoal) +
+                        " / " + G2Modes.SprintGoal + " М";
+                }
+                else if (hudMode == RunMode.Rush)
+                {
+                    crashBestText.text = "НАТИСК · РЕКОРД " + G2Modes.RushBest + " ОЧК.";
+                    crashBestText.color = new Color(1f, 0.64f, 0.3f, 0.95f);
+                }
+                else
+                {
+                    crashBestText.text = "РЕКОРД " + best + " ОЧК.";
+                }
                 crashWalletText.text = "◆ " + G2Wallet.Coins + " В КОПИЛКЕ";
                 crashPlaceText.text = string.Empty;
                 highlightPlace = 0;
                 CancelNickEdit();
             }
             crashPanel.SetActive(show);
+        }
+
+        /// <summary>
+        /// Экран финиша спринта: время заезда, личный рекорд и счёт.
+        /// Кнопки стола рекордов и ника скрыты — спринт в общий зачёт не идёт.
+        /// </summary>
+        public void ShowFinish(float time, float best, bool record, int score, int coins)
+        {
+            SetCrashMode(true);
+
+            crashTitle.text = "ФИНИШ";
+            crashTitle.color = G2.Gold;
+            SetTitleShadow(new Color(0.5f, 0.3f, 0f, 0.85f));
+
+            crashScoreText.text = score + " ОЧК.";
+
+            crashBestText.color = record ? G2.Gold : G2.Cyan;
+            crashBestText.text = record
+                ? "НОВЫЙ РЕКОРД · " + G2Modes.FormatTime(time)
+                : "ВРЕМЯ " + G2Modes.FormatTime(time) + " · ЛУЧШЕЕ " + G2Modes.FormatTime(best);
+
+            crashWalletText.text = coins > 0
+                ? "◆ +" + coins + " · В КОПИЛКЕ " + G2Wallet.Coins
+                : "◆ " + G2Wallet.Coins + " В КОПИЛКЕ";
+
+            crashPlaceText.text = "ДИСТАНЦИЯ " + G2Modes.SprintGoal + " М";
+            crashPlaceText.color = SubText;
+            highlightPlace = 0;
+
+            nickButton.rect.gameObject.SetActive(false);
+            nickHint.gameObject.SetActive(false);
+            crashRecordsButton.rect.gameObject.SetActive(false);
+            crashResumeButton.rect.gameObject.SetActive(false);
+
+            crashPrompt.text = "НАЖМИТЕ, ЧТОБЫ ЕЩЁ РАЗ";
+            crashPrompt.gameObject.SetActive(true);
+
+            CancelNickEdit();
+            crashPanel.SetActive(true);
         }
 
         void SetCrashMode(bool crash)
