@@ -40,6 +40,11 @@ namespace FiveLineRace
         CityZone2D city;
         int district = -1;
 
+        GhostRecorder ghostRecorder;
+        GhostTrack ghostTrack;
+        GameObject ghostVisual;
+        float ghostTime;
+
         readonly List<Mover2D> obstacles = new List<Mover2D>();
         readonly List<GameObject> coins = new List<GameObject>();
         readonly List<Manhole2D> manholes = new List<Manhole2D>();
@@ -302,6 +307,8 @@ namespace FiveLineRace
                     ui.ShowDistrict(G2City.Zones[zone].Name, G2City.Zones[zone].Accent);
                 }
 
+                TickGhost(dt);
+
                 G2Audio.SetEngine(Mathf.InverseLerp(G2.StartSpeed, G2.MaxSpeed, Speed), true);
 
                 // Каждые 500 м возвращаем по одной жизни, но не больше пяти.
@@ -415,8 +422,59 @@ namespace FiveLineRace
             if (Score <= Best) return;
 
             Best = Score;
+            G2Ghost.Save(ghostRecorder, Best);
             PlayerPrefs.SetInt(BestKey, Best);
             PlayerPrefs.Save();
+        }
+
+        /// <summary>Создаёт полупрозрачную копию машины лучшего заезда.</summary>
+        void PrepareGhostVisual()
+        {
+            if (ghostVisual != null) Destroy(ghostVisual);
+            ghostVisual = null;
+
+            if (ghostTrack == null || worldRoot == null) return;
+
+            int id = Mathf.Clamp(ghostTrack.CarId, 0, G2Cars.All.Length - 1);
+            ghostVisual = G2Visuals.CreateGhost(worldRoot, G2Cars.All[id]);
+            ghostVisual.SetActive(false);
+        }
+
+        /// <summary>
+        /// Пишем текущую траекторию и ведём призрака по времени лучшего заезда.
+        /// Призрак живёт в мировых координатах: разница дистанций — это
+        /// разница по высоте, поэтому обгон виден прямо на дороге.
+        /// </summary>
+        void TickGhost(float dt)
+        {
+            if (ghostRecorder != null)
+            {
+                float laneX = car.transform.position.x - G2Path.Center(Distance);
+                ghostRecorder.Sample(dt, Distance, laneX);
+            }
+
+            if (ghostTrack == null || ghostVisual == null) return;
+
+            ghostTime += dt;
+
+            float ghostDistance;
+            float ghostLane;
+            ghostTrack.Evaluate(ghostTime, out ghostDistance, out ghostLane);
+
+            float gap = ghostDistance - Distance;
+
+            // Небольшой постоянный отступ вперёд: при равном темпе призрак
+            // едет чуть перед машиной, а не растворяется внутри неё.
+            const float lead = 2.6f;
+            float y = G2.PlayerY + lead + gap;
+            float x = G2Path.XAtY(ghostLane, y, Distance);
+
+            ghostVisual.transform.position = new Vector3(x, y, 0.2f);
+
+            bool visible = y > G2.DespawnY + 0.5f && y < G2.SpawnY + 0.5f;
+            if (ghostVisual.activeSelf != visible) ghostVisual.SetActive(visible);
+
+            ui.SetGhostPace(gap);
         }
 
         void Crash()
@@ -450,6 +508,7 @@ namespace FiveLineRace
             ui.ShowPauseButton(false);
             ui.ShowAbility(false);
             ui.SetStatus(string.Empty);
+            if (ghostVisual != null) ghostVisual.SetActive(false);
 
             StartCoroutine(SlowMotion());
             StartCoroutine(ShowCrashLater());
@@ -511,6 +570,11 @@ namespace FiveLineRace
             Distance = 0f;
             district = 0;
             if (city != null) city.SetDistrict(0, true);
+
+            ghostTime = 0f;
+            ghostTrack = G2Ghost.Load(Best);
+            ghostRecorder = new GhostRecorder(carId);
+            PrepareGhostVisual();
             camX = CameraTarget(0f);
             if (shake != null) shake.BasePosition = new Vector3(camX, 0f, -10f);
             Coins = 0;
@@ -565,6 +629,7 @@ namespace FiveLineRace
             ui.ShowLives(false);
             ui.ShowAbility(false);
             ui.SetStatus(string.Empty);
+            if (ghostVisual != null) ghostVisual.SetActive(false);
             ui.ShowPause(true, Score, Best, dailyRun);
         }
 
@@ -612,6 +677,7 @@ namespace FiveLineRace
             ResetRunBonuses();
 
             if (carVisual != null) carVisual.SetActive(false);
+            if (ghostVisual != null) ghostVisual.SetActive(false);
             car.ResetToCenter();
 
             dailyRun = false;

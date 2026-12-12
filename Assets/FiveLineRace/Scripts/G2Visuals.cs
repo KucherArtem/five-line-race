@@ -21,6 +21,44 @@ namespace FiveLineRace
             return CreateParts(parent, "PlayerCarVisual", parts);
         }
 
+        /// <summary>
+        /// Полупрозрачный призрак лучшего заезда: тот же силуэт машины,
+        /// но все детали подкрашены холодным неоном и пропускают фон.
+        /// </summary>
+        public static GameObject CreateGhost(Transform parent, CarSkin skin)
+        {
+            var parts = G2VehicleArt.Build(skin, G2Cosmetics.BodyFor(skin), G2Cosmetics.RimColor,
+                G2Cosmetics.AccentFor(skin));
+
+            var root = new GameObject("GhostCarVisual");
+            root.transform.SetParent(parent, false);
+
+            Color tint = new Color(0.6f, 0.95f, 1f);
+
+            for (int i = 0; i < parts.Count; i++)
+            {
+                VehiclePart part = parts[i];
+                Color color = Color.Lerp(part.Color, tint, 0.78f);
+                color.a = part.Soft ? 0.16f : 0.5f;
+
+                if (part.Soft)
+                {
+                    G2Quad.CreateSoft(root.transform, "Part" + i, part.X, part.Y,
+                        part.W, part.H, color, G2Soft.Radial, -0.004f * i);
+                }
+                else
+                {
+                    G2Quad.CreateSoft(root.transform, "Part" + i, part.X, part.Y,
+                        part.W, part.H, color, null, -0.004f * i);
+                }
+            }
+
+            G2Quad.CreateSoft(root.transform, "GhostGlow", 0f, 0f, 2.6f, 3.6f,
+                new Color(0.3f, 0.85f, 1f, 0.14f), G2Soft.Radial, 0.12f);
+
+            return root;
+        }
+
         public static GameObject CreateTrafficCar(Transform parent, Color body)
         {
             return CreateTrafficCar(parent, body, TrafficBody.Sedan);

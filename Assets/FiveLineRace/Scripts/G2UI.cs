@@ -24,6 +24,7 @@ namespace FiveLineRace
         Text speedPop;
         Text statusText;
         Text missionText;
+        Text ghostText;
         Text districtText;
         CanvasGroup districtGroup;
         float districtHideAt;
@@ -171,6 +172,11 @@ namespace FiveLineRace
             missionText = MakeText(root, "Mission", "", 26, new Color(0.55f, 0.82f, 1f, 0.82f),
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -190f), new Vector2(1000f, 38f));
             missionText.gameObject.SetActive(false);
+
+            // Отставание от призрака лучшего заезда — тонкой строкой под миссией.
+            ghostText = MakeText(root, "Ghost", "", 22, new Color(0.62f, 0.95f, 1f, 0.7f),
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -246f), new Vector2(1000f, 32f));
+            ghostText.gameObject.SetActive(false);
 
             // Название квартала: появляется на пару секунд при въезде.
             districtText = MakeText(root, "District", "", 42, G2.Cyan,
@@ -2218,6 +2224,43 @@ namespace FiveLineRace
             missionText.gameObject.SetActive(!string.IsNullOrEmpty(text));
         }
 
+        /// <summary>
+        /// Отставание или преимущество над призраком лучшего заезда.
+        /// Плюс — призрак впереди, минус — игрок уже обогнал его темп.
+        /// </summary>
+        public void SetGhostPace(float gap)
+        {
+            if (ghostText == null) return;
+
+            int meters = Mathf.RoundToInt(Mathf.Abs(gap));
+
+            if (meters <= 1)
+            {
+                ghostText.text = "ПРИЗРАК РЯДОМ";
+                ghostText.color = new Color(0.85f, 0.9f, 1f, 0.72f);
+            }
+            else if (gap > 0f)
+            {
+                ghostText.text = "ПРИЗРАК ВПЕРЕДИ · " + meters + " М";
+                ghostText.color = new Color(0.62f, 0.95f, 1f, 0.7f);
+            }
+            else
+            {
+                ghostText.text = "ПРИЗРАК ПОЗАДИ · " + meters + " М";
+                ghostText.color = new Color(1f, 0.86f, 0.45f, 0.75f);
+            }
+
+            if (!ghostText.gameObject.activeSelf) ghostText.gameObject.SetActive(true);
+        }
+
+        public void HideGhostPace()
+        {
+            if (ghostText == null) return;
+
+            ghostText.text = string.Empty;
+            ghostText.gameObject.SetActive(false);
+        }
+
         /// <summary>Показывает название нового квартала и плавно убирает его.</summary>
         public void ShowDistrict(string name, Color accent)
         {
@@ -2342,6 +2385,7 @@ namespace FiveLineRace
             speedPop.color = new Color(1f, 1f, 1f, 0f);
             SetStatus(string.Empty);
             SetMission(string.Empty, false);
+            HideGhostPace();
             HideDistrict();
         }
 
@@ -2368,6 +2412,8 @@ namespace FiveLineRace
             if (coinText != null) coinText.gameObject.SetActive(show);
             if (speedText != null) speedText.gameObject.SetActive(show);
             if (speedPop != null) speedPop.gameObject.SetActive(show);
+            if (ghostText != null)
+                ghostText.gameObject.SetActive(show && !string.IsNullOrEmpty(ghostText.text));
         }
 
         /// <summary>Короткая подпись у спидометра: +5% или -5%.</summary>
