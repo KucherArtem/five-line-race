@@ -66,7 +66,7 @@ namespace FiveLineRace
             if (visual != null && !crashed)
             {
                 // В прыжке машина чуть приближается к камере — читается как отрыв от дороги.
-                float jump = gm.JumpAmount;
+                float jump = Mathf.Max(gm.JumpAmount, gm.RampJumpAmount);
                 float scale = 1f + jump * 0.3f;
                 visual.localScale = new Vector3(scale, scale, 1f);
 

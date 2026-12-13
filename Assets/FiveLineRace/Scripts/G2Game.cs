@@ -16,6 +16,9 @@ namespace FiveLineRace
         const string BestKey = "FiveLineRace.Best";
         const int CoinValue = 25;
 
+        /// <summary>Сколько длится прыжок с трамплина.</summary>
+        public const float RampJumpTime = 0.75f;
+
         public Game2State State { get; private set; } = Game2State.Menu;
         public float Speed { get; private set; }
         public float Distance { get; private set; }
@@ -31,6 +34,23 @@ namespace FiveLineRace
         public bool GoldRushActive
         {
             get { return goldRushUntil > 0f && Distance < goldRushUntil; }
+        }
+
+        /// <summary>Машина в прыжке с трамплина.</summary>
+        public bool RampJumping
+        {
+            get { return rampJumpLeft > 0f; }
+        }
+
+        /// <summary>Высота прыжка с трамплина от 0 до 1 — для масштаба машины.</summary>
+        public float RampJumpAmount
+        {
+            get
+            {
+                if (rampJumpLeft <= 0f) return 0f;
+                float k = 1f - rampJumpLeft / RampJumpTime;
+                return Mathf.Sin(Mathf.Clamp01(k) * Mathf.PI);
+            }
         }
 
         public float ScrollSpeed
@@ -55,6 +75,7 @@ namespace FiveLineRace
         readonly List<GameObject> coins = new List<GameObject>();
         readonly List<Manhole2D> manholes = new List<Manhole2D>();
         readonly List<Pickup2D> pickups = new List<Pickup2D>();
+        readonly List<Mover2D> ramps = new List<Mover2D>();
 
         float spawnTimer;
         float crashTime;
@@ -72,6 +93,8 @@ namespace FiveLineRace
         float nextForkAt;
         float nextGoldRushAt;
         float goldRushUntil;
+        float nextRampAt;
+        float rampJumpLeft;
         int carId;
         int crashPlace;
         int crashRecordId;
@@ -677,6 +700,8 @@ namespace FiveLineRace
             forkWarned = false;
             nextGoldRushAt = 700f;
             goldRushUntil = 0f;
+            nextRampAt = 320f;
+            rampJumpLeft = 0f;
             invulnerableUntil = 0f;
             invulnerableBuffLeft = G2Perks.StartShield;
             coinBonusCarry = 0f;
@@ -893,6 +918,7 @@ namespace FiveLineRace
             doubleScoreLeft = 0f;
             boostLeft = 0f;
             boostMul = 1f;
+            rampJumpLeft = 0f;
             upgradeOffer = null;
 
             missionToastLeft = 0f;
@@ -910,6 +936,7 @@ namespace FiveLineRace
         {
             if (magnetLeft > 0f) magnetLeft = Mathf.Max(0f, magnetLeft - dt);
             if (fastCooldownLeft > 0f) fastCooldownLeft = Mathf.Max(0f, fastCooldownLeft - dt);
+            if (rampJumpLeft > 0f) rampJumpLeft = Mathf.Max(0f, rampJumpLeft - dt);
             if (invulnerableBuffLeft > 0f) invulnerableBuffLeft = Mathf.Max(0f, invulnerableBuffLeft - dt);
             if (doubleScoreLeft > 0f) doubleScoreLeft = Mathf.Max(0f, doubleScoreLeft - dt);
             if (boostLeft > 0f) boostLeft = Mathf.Max(0f, boostLeft - dt);
@@ -1023,6 +1050,7 @@ namespace FiveLineRace
             if (invulnerableBuffLeft > 0f) line = JoinStatus(line, "ЩИТ " + Mathf.CeilToInt(invulnerableBuffLeft));
             if (doubleScoreLeft > 0f) line = JoinStatus(line, "×2 ОЧКИ " + Mathf.CeilToInt(doubleScoreLeft));
             if (boostLeft > 0f) line = JoinStatus(line, "БУСТ " + Mathf.CeilToInt(boostLeft));
+            if (RampJumping) line = JoinStatus(line, "ПРЫЖОК");
             if (GoldRushActive) line = JoinStatus(line, "×2 МОНЕТЫ " + Mathf.CeilToInt(goldRushUntil - Distance) + " М");
 
             return line;
@@ -1213,6 +1241,12 @@ namespace FiveLineRace
                 if (pickups[i] != null) Destroy(pickups[i].gameObject);
             }
             pickups.Clear();
+
+            for (int i = 0; i < ramps.Count; i++)
+            {
+                if (ramps[i] != null) Destroy(ramps[i].gameObject);
+            }
+            ramps.Clear();
         }
 
         void SpawnRow()
@@ -1305,13 +1339,27 @@ namespace FiveLineRace
             // Дорожный бонус: не чаще, чем раз в 300–480 м, и только
             // в полосе без препятствия, монет и люка. В лихорадку
             // все свободные полосы заняты монетами, поэтому бонус ждёт.
+            int pickupLane = -1;
             if (!goldRush && Distance >= nextPickupAt)
             {
                 for (int i = blocked; i < lanes.Count; i++)
                 {
                     if (lanes[i] == coinLane || lanes[i] == manholeLane) continue;
                     SpawnPickup(lanes[i]);
+                    pickupLane = lanes[i];
                     nextPickupAt = Distance + Rand(300f, 480f);
+                    break;
+                }
+            }
+
+            // Трамплин: не чаще, чем раз в 420–600 м, в свободной полосе.
+            if (!goldRush && Distance >= nextRampAt)
+            {
+                for (int i = blocked; i < lanes.Count; i++)
+                {
+                    if (lanes[i] == coinLane || lanes[i] == manholeLane || lanes[i] == pickupLane) continue;
+                    SpawnRamp(lanes[i]);
+                    nextRampAt = Distance + Rand(420f, 600f);
                     break;
                 }
             }
@@ -1493,6 +1541,37 @@ namespace FiveLineRace
         }
 
         /// <summary>
+        /// Трамплин в свободной полосе: на нём машина подпрыгивает и
+        /// перелетает легковушки и барьеры.
+        /// </summary>
+        void SpawnRamp(int lane)
+        {
+            var go = new GameObject("Ramp");
+            go.transform.SetParent(worldRoot, false);
+
+            float laneBase = G2.LaneX(lane);
+            float y = G2.SpawnY + 1f;
+            go.transform.position = new Vector3(G2Path.XAtY(laneBase, y, Distance), y, -0.7f);
+
+            G2Visuals.CreateRamp(go.transform);
+
+            var mover = go.AddComponent<Mover2D>();
+            mover.baseX = laneBase;
+            mover.relativeSpeed = 1f;
+
+            ramps.Add(mover);
+        }
+
+        /// <summary>Прыжок с трамплина: короткая неуязвимость к трафику и очки.</summary>
+        void LaunchRamp()
+        {
+            rampJumpLeft = RampJumpTime;
+            riskBonus += 150;
+            G2Audio.Play(Sfx.Jump);
+            if (shake != null) shake.Shake(0.1f, 0.08f);
+        }
+
+        /// <summary>
         /// Развилка: центральная полоса перекрыта барьером, а слева и справа
         /// ждут разные награды. Игрок выбирает полосу и забирает свой бонус.
         /// </summary>
@@ -1637,7 +1716,7 @@ namespace FiveLineRace
                     }
 
                     // Прыжок перепрыгивает барьеры и легковушки, но не грузовики.
-                    if (Airborne && obstacle.kind != ObstacleKind.Truck) continue;
+                    if ((Airborne || RampJumping) && obstacle.kind != ObstacleKind.Truck) continue;
 
                     HitObstacle(obstacle);
                     break;
@@ -1661,7 +1740,7 @@ namespace FiveLineRace
 
             // Люки: красный прибавляет скорость, зелёный отнимает.
             // В прыжке машина над дорогой и крышки не срабатывают.
-            if (!Airborne)
+            if (!Airborne && !RampJumping)
             {
                 for (int i = manholes.Count - 1; i >= 0; i--)
                 {
@@ -1681,6 +1760,27 @@ namespace FiveLineRace
                         Destroy(manhole.gameObject);
                         manholes.RemoveAt(i);
                     }
+                }
+            }
+
+            // Трамплины: наезд запускает короткий прыжок.
+            for (int i = ramps.Count - 1; i >= 0; i--)
+            {
+                var ramp = ramps[i];
+                if (ramp == null)
+                {
+                    ramps.RemoveAt(i);
+                    continue;
+                }
+
+                Vector3 q = ramp.transform.position;
+                float qLocalX = q.x - G2Path.OffsetAtY(q.y, travelled);
+
+                if (Mathf.Abs(q.y - p.y) < 1.5f && Mathf.Abs(qLocalX - carLocalX) < 0.95f)
+                {
+                    Destroy(ramp.gameObject);
+                    ramps.RemoveAt(i);
+                    LaunchRamp();
                 }
             }
 

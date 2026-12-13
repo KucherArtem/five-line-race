@@ -273,5 +273,38 @@ namespace FiveLineRace
             var bar = G2Quad.Create(parent, name, x, y, width, height, color, 0f);
             bar.transform.localRotation = Quaternion.Euler(0f, 0f, angle);
         }
+
+        /// <summary>
+        /// Трамплин: тёмная площадка с зелёным свечением и тремя неоновыми
+        /// шевронами, указывающими вперёд.
+        /// </summary>
+        public static GameObject CreateRamp(Transform parent)
+        {
+            var root = new GameObject("RampVisual");
+            root.transform.SetParent(parent, false);
+
+            G2Quad.CreateSoft(root.transform, "Glow", 0f, 0f, 2.6f, 4.8f,
+                new Color(0.25f, 1f, 0.6f, 0.4f), G2Soft.Radial, 0.05f);
+            G2Quad.Create(root.transform, "Pad", 0f, 0f, 1.55f, 3.5f,
+                new Color(0.03f, 0.22f, 0.12f, 0.94f), 0.02f);
+            G2Quad.Create(root.transform, "Inner", 0f, 0f, 1.25f, 3.15f,
+                new Color(0.06f, 0.38f, 0.2f, 0.5f), 0.03f);
+
+            Color rail = new Color(0.35f, 1f, 0.62f, 0.9f);
+            CreateBar(root.transform, "RailL", -0.735f, 0f, 0.07f, 3.5f, 0f, rail);
+            CreateBar(root.transform, "RailR", 0.735f, 0f, 0.07f, 3.5f, 0f, rail);
+            CreateBar(root.transform, "EdgeTop", 0f, 1.72f, 1.55f, 0.07f, 0f, rail);
+            CreateBar(root.transform, "EdgeBottom", 0f, -1.72f, 1.55f, 0.07f, 0f, rail);
+
+            Color edge = new Color(0.62f, 1f, 0.78f, 0.98f);
+            for (int i = 0; i < 3; i++)
+            {
+                float y = 1.05f - i * 0.95f;
+                CreateBar(root.transform, "ChevronL" + i, -0.26f, y, 0.74f, 0.13f, 45f, edge);
+                CreateBar(root.transform, "ChevronR" + i, 0.26f, y, 0.74f, 0.13f, -45f, edge);
+            }
+
+            return root;
+        }
     }
 }
