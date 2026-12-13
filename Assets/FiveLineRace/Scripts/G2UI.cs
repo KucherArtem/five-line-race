@@ -76,6 +76,12 @@ namespace FiveLineRace
         // --- Косметика в гараже ---
         GameObject paintPanel;
         Text paintWalletText;
+        GameObject perkPanel;
+        Text perkWalletText;
+        Text[] perkEffects;
+        Text[] perkStatus;
+        Image[] perkFrames;
+        Image[] perkPips;
         Image[] paintSwatches;
         Image[] paintAccentBars;
         Image[] paintFrames;
@@ -311,6 +317,7 @@ namespace FiveLineRace
             BuildCars(root);
             BuildSettings(root);
             BuildPaint(root);
+            BuildPerks(root);
             BuildUpgrade(root);
 
             // ---------- Вспышка при аварии ----------
@@ -439,7 +446,8 @@ namespace FiveLineRace
             carsHint = MakeText(panel, "Hint", "", 28, FaintText, center, center,
                 new Vector2(0f, -596f), new Vector2(1000f, 40f));
 
-            MakeButton(panel, "Paint", "РАСКРАСКА", new Vector2(0f, -660f), new Vector2(460f, 78f), OpenPaint, 32);
+            MakeButton(panel, "Paint", "РАСКРАСКА", new Vector2(-235f, -660f), new Vector2(440f, 78f), OpenPaint, 30);
+            MakeButton(panel, "Perks", "УЛУЧШЕНИЯ", new Vector2(235f, -660f), new Vector2(440f, 78f), OpenPerks, 30);
 
             // Две одинаковые кнопки внизу: слева «НАЗАД», справа «НАЧАТЬ».
             MakeButton(panel, "Back", "НАЗАД", new Vector2(-212f, -770f), new Vector2(400f, 100f), CloseOverlays, 34);
@@ -763,6 +771,117 @@ namespace FiveLineRace
             }
         }
 
+        // ---------- Постоянные улучшения ----------
+
+        void BuildPerks(RectTransform root)
+        {
+            perkPanel = MakePanel(root, "Perks", new Color(0.012f, 0.018f, 0.05f, 1f)).gameObject;
+            BlockPanel(perkPanel);
+            Transform panel = perkPanel.transform;
+            Vector2 center = new Vector2(0.5f, 0.5f);
+
+            var title = MakeText(panel, "Title", "УЛУЧШЕНИЯ", 88, G2.Cyan, center, center,
+                new Vector2(0f, 810f), new Vector2(1000f, 140f));
+            AddShadow(title, new Color(0f, 0.5f, 0.7f, 0.7f), new Vector2(0f, -6f));
+
+            perkWalletText = MakeText(panel, "Wallet", "", 34, G2.Gold, center, center,
+                new Vector2(0f, 712f), new Vector2(900f, 50f));
+
+            int count = G2Perks.Names.Length;
+            perkFrames = new Image[count];
+            perkEffects = new Text[count];
+            perkStatus = new Text[count];
+            perkPips = new Image[count * G2Perks.MaxLevel];
+
+            for (int i = 0; i < count; i++)
+            {
+                int index = i;
+                float y = 500f - i * 230f;
+
+                var card = MakeRect(panel, "Perk" + i);
+                card.anchorMin = center;
+                card.anchorMax = center;
+                card.pivot = center;
+                card.anchoredPosition = new Vector2(0f, y);
+                card.sizeDelta = new Vector2(940f, 200f);
+
+                perkFrames[i] = MakeImage(card, "Frame", new Color(0.22f, 0.28f, 0.4f, 0.55f),
+                    center, center, Vector2.zero, new Vector2(940f, 200f));
+                MakeImage(card, "Bg", new Color(0.04f, 0.06f, 0.11f, 0.98f),
+                    center, center, Vector2.zero, new Vector2(930f, 190f));
+
+                MakeText(card, "Name", G2Perks.Names[i], 36, Color.white, center, center,
+                    new Vector2(-240f, 46f), new Vector2(440f, 50f));
+                perkEffects[i] = MakeText(card, "Effect", "", 25, SubText, center, center,
+                    new Vector2(-240f, -12f), new Vector2(440f, 40f));
+
+                for (int level = 0; level < G2Perks.MaxLevel; level++)
+                {
+                    perkPips[i * G2Perks.MaxLevel + level] = MakeImage(card,
+                        "Pip" + i + "_" + level, Color.white, center, center,
+                        new Vector2(244f + level * 58f, 46f), new Vector2(42f, 42f));
+                }
+
+                perkStatus[i] = MakeText(card, "Status", "", 30, G2.Gold, center, center,
+                    new Vector2(320f, -22f), new Vector2(280f, 46f));
+
+                AddHitArea(card, () => ChoosePerk(index));
+            }
+
+            MakeText(panel, "Hint", "ПОКУПКИ ПОСТОЯННЫЕ · ДЕЙСТВУЮТ ВО ВСЕХ РЕЖИМАХ",
+                24, FaintText, center, center, new Vector2(0f, -170f), new Vector2(1000f, 44f));
+
+            MakeButton(panel, "Back", "НАЗАД", new Vector2(0f, -380f), new Vector2(420f, 110f), ClosePerks, 36);
+
+            perkPanel.SetActive(false);
+        }
+
+        void OpenPerks()
+        {
+            RefreshPerks();
+            perkPanel.SetActive(true);
+        }
+
+        void ChoosePerk(int index)
+        {
+            PerkKind kind = (PerkKind)index;
+
+            if (!G2Perks.Maxed(kind) && !G2Perks.Buy(kind))
+            {
+                perkWalletText.text = "НЕ ХВАТАЕТ МОНЕТ: НУЖНО " + G2Perks.Price(kind) + " ◆";
+                perkWalletText.color = G2.Magenta;
+                return;
+            }
+
+            RefreshPerks();
+        }
+
+        void RefreshPerks()
+        {
+            if (perkPanel == null) return;
+
+            perkWalletText.text = "МОНЕТЫ: " + G2Wallet.Coins + " ◆";
+            perkWalletText.color = G2.Gold;
+
+            for (int i = 0; i < G2Perks.Names.Length; i++)
+            {
+                PerkKind kind = (PerkKind)i;
+                int level = G2Perks.Level(kind);
+                bool maxed = G2Perks.Maxed(kind);
+
+                perkEffects[i].text = G2Perks.EffectText(kind);
+                perkFrames[i].color = maxed ? G2.Cyan : new Color(0.22f, 0.28f, 0.4f, 0.55f);
+                perkStatus[i].text = maxed ? "МАКС" : G2Perks.Price(kind) + " ◆";
+                perkStatus[i].color = maxed ? G2.Cyan : G2.Gold;
+
+                for (int pip = 0; pip < G2Perks.MaxLevel; pip++)
+                {
+                    perkPips[i * G2Perks.MaxLevel + pip].color =
+                        pip < level ? G2.Cyan : new Color(1f, 1f, 1f, 0.16f);
+                }
+            }
+        }
+
         // ---------- Карточки усилений ----------
 
         void BuildUpgrade(RectTransform root)
@@ -1006,6 +1125,7 @@ namespace FiveLineRace
             if (carsPanel != null) carsPanel.SetActive(false);
             if (settingsPanel != null) settingsPanel.SetActive(false);
             if (paintPanel != null) paintPanel.SetActive(false);
+            if (perkPanel != null) perkPanel.SetActive(false);
             RefreshMenuCarLabel();
             RefreshDailyLabel();
         }
@@ -1017,12 +1137,25 @@ namespace FiveLineRace
             RefreshCars();
         }
 
-        /// <summary>Системный «назад»: с раскраски — в гараж, с остальных панелей — в меню.</summary>
+        /// <summary>«Назад» с улучшений тоже возвращает в гараж.</summary>
+        void ClosePerks()
+        {
+            if (perkPanel != null) perkPanel.SetActive(false);
+            RefreshCars();
+        }
+
+        /// <summary>Системный «назад»: с раскраски и улучшений — в гараж, с остальных панелей — в меню.</summary>
         public void BackFromOverlay()
         {
             if (paintPanel != null && paintPanel.activeSelf)
             {
                 ClosePaint();
+                return;
+            }
+
+            if (perkPanel != null && perkPanel.activeSelf)
+            {
+                ClosePerks();
                 return;
             }
 

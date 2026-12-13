@@ -110,6 +110,7 @@ namespace FiveLineRace
         float doubleScoreLeft;
         float boostLeft;
         float boostMul = 1f;
+        float coinBonusCarry;
 
         // --- Способность текущей машины ---
         AbilityKind abilityKind;
@@ -329,10 +330,10 @@ namespace FiveLineRace
 
                 G2Audio.SetEngine(Mathf.InverseLerp(G2.StartSpeed, G2.MaxSpeed, Speed), true);
 
-                // Каждые 500 м возвращаем по одной жизни, но не больше пяти.
+                // Жизнь возвращается по мере прокачки «Ремонта», но не больше пяти.
                 if (Distance >= nextLifeAt)
                 {
-                    nextLifeAt += G2.LifeEveryMeters * G2Modes.LifeScale(mode);
+                    nextLifeAt += G2Perks.LifeRegenMeters * G2Modes.LifeScale(mode);
                     if (Lives < G2.MaxLives)
                     {
                         Lives++;
@@ -651,12 +652,14 @@ namespace FiveLineRace
             if (shake != null) shake.BasePosition = new Vector3(camX, 0f, -10f);
             Coins = 0;
             Lives = G2.StartLives;
-            nextLifeAt = G2.LifeEveryMeters * G2Modes.LifeScale(mode);
+            nextLifeAt = G2Perks.LifeRegenMeters * G2Modes.LifeScale(mode);
             nextUpgradeAt = G2Upgrade.DistanceStep;
             nextPickupAt = 70f;
             nextForkAt = 480f;
             forkWarned = false;
             invulnerableUntil = 0f;
+            invulnerableBuffLeft = G2Perks.StartShield;
+            coinBonusCarry = 0f;
             baseSpeed = G2.StartSpeed * G2Modes.StartSpeedMul(mode);
             speedMul = 1f;
             Speed = baseSpeed;
@@ -1671,8 +1674,7 @@ namespace FiveLineRace
 
                 if (Mathf.Abs(q.y - p.y) < reachY && Mathf.Abs(qLocalX - carLocalX) < reachX)
                 {
-                    Coins++;
-                    G2Wallet.Add(1);
+                    CollectCoin();
                     if (doubleScoreLeft > 0f) riskBonus += CoinValue;
                     G2Audio.Play(Sfx.Coin);
                     Destroy(coin);
@@ -1734,14 +1736,33 @@ namespace FiveLineRace
                     break;
 
                 case PickupKind.Chest:
-                    Coins += G2Pickup.ChestCoins;
-                    G2Wallet.Add(G2Pickup.ChestCoins);
-                    if (doubleScoreLeft > 0f) riskBonus += G2Pickup.ChestCoins * CoinValue;
+                    int chest = G2Perks.ChestCoins;
+                    Coins += chest;
+                    G2Wallet.Add(chest);
+                    if (doubleScoreLeft > 0f) riskBonus += chest * CoinValue;
                     G2Audio.Play(Sfx.Coin);
                     break;
             }
 
             ui.SetStatus(StatusLine());
+        }
+
+        /// <summary>
+        /// Монета с дороги. Прокачка «Монеты» копит дробную долю,
+        /// поэтому каждый четвёртый (при +30%) подобранный бонус даёт лишнюю монету.
+        /// </summary>
+        void CollectCoin()
+        {
+            Coins++;
+            G2Wallet.Add(1);
+
+            coinBonusCarry += G2Perks.CoinBonus;
+            while (coinBonusCarry >= 1f)
+            {
+                coinBonusCarry -= 1f;
+                Coins++;
+                G2Wallet.Add(1);
+            }
         }
 
         void RemoveObstacle(Mover2D obstacle)
