@@ -28,6 +28,9 @@ namespace FiveLineRace
         Text districtText;
         CanvasGroup districtGroup;
         float districtHideAt;
+        Text forkText;
+        CanvasGroup forkGroup;
+        float forkHideAt;
         bool dailyMode;
         Text menuCarText;
         Text recordsHint;
@@ -192,6 +195,15 @@ namespace FiveLineRace
             districtGroup.alpha = 0f;
             districtGroup.blocksRaycasts = false;
             districtGroup.interactable = false;
+
+            // Подпись развилки: слева и справа разные награды.
+            forkText = MakeText(root, "Fork", "", 34, G2.Cyan,
+                center, center, new Vector2(0f, 468f), new Vector2(1150f, 56f));
+            AddShadow(forkText, new Color(0f, 0.4f, 0.6f, 0.8f), new Vector2(0f, -4f));
+            forkGroup = forkText.gameObject.AddComponent<CanvasGroup>();
+            forkGroup.alpha = 0f;
+            forkGroup.blocksRaycasts = false;
+            forkGroup.interactable = false;
 
             // ---------- Жизни: покрышки на трассе ----------
             BuildLives(root);
@@ -1105,6 +1117,7 @@ namespace FiveLineRace
         void Update()
         {
             TickDistrict();
+            TickFork();
 
             if (!nickEditing) return;
 
@@ -2361,6 +2374,30 @@ namespace FiveLineRace
             districtGroup.alpha = left <= 0f ? 0f : Mathf.Clamp01(left / 0.7f);
         }
 
+        /// <summary>Подпись развилки: какие награды ждут слева и справа.</summary>
+        public void ShowFork(string left, string right)
+        {
+            if (forkText == null || forkGroup == null) return;
+
+            forkText.text = "РАЗВИЛКА · СЛЕВА: " + left + " · СПРАВА: " + right;
+            forkGroup.alpha = 1f;
+            forkHideAt = Time.unscaledTime + 2.6f;
+        }
+
+        public void HideFork()
+        {
+            if (forkGroup == null) return;
+            forkGroup.alpha = 0f;
+        }
+
+        void TickFork()
+        {
+            if (forkGroup == null || forkGroup.alpha <= 0f) return;
+
+            float left = forkHideAt - Time.unscaledTime;
+            forkGroup.alpha = left <= 0f ? 0f : Mathf.Clamp01(left / 0.7f);
+        }
+
         public void ShowMenu(bool show)
         {
             menuPanel.SetActive(show);
@@ -2537,6 +2574,7 @@ namespace FiveLineRace
             SetMission(string.Empty, false);
             HideGhostPace();
             HideDistrict();
+            HideFork();
         }
 
         public void SetLives(int lives)
@@ -2564,6 +2602,7 @@ namespace FiveLineRace
             if (speedPop != null) speedPop.gameObject.SetActive(show);
             if (ghostText != null)
                 ghostText.gameObject.SetActive(show && !string.IsNullOrEmpty(ghostText.text));
+            if (!show) HideFork();
         }
 
         /// <summary>Короткая подпись у спидометра: +5% или -5%.</summary>

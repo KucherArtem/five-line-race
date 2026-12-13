@@ -25,8 +25,7 @@ namespace FiveLineRace
         /// Полупрозрачный призрак лучшего заезда: тот же силуэт машины,
         /// но все детали подкрашены холодным неоном и пропускают фон.
         /// </summary>
-        public static GameObject CreateGhost(Transform parent, CarSkin skin)
-        {
+        public static GameObject CreateGhost(Transform parent, CarSkin skin)        {
             var parts = G2VehicleArt.Build(skin, G2Cosmetics.BodyFor(skin), G2Cosmetics.RimColor,
                 G2Cosmetics.AccentFor(skin));
 
@@ -247,6 +246,32 @@ namespace FiveLineRace
             lid.GetComponent<Renderer>().sharedMaterial = G2ManholeArt.GetMaterial(faster);
 
             return root;
+        }
+
+        /// <summary>
+        /// Развилка: две светящиеся дорожки к наградам и неоновый «V» над ними.
+        /// Цвета подсказывают, какой бонус ждёт слева и справа.
+        /// </summary>
+        public static void CreateForkMark(Transform parent, Color left, Color right)
+        {
+            G2Quad.CreateSoft(parent, "GuideL", G2.LaneX(1), 0f, 2.1f, 7.2f,
+                new Color(left.r, left.g, left.b, 0.3f), G2Soft.Radial, 0.1f);
+            G2Quad.CreateSoft(parent, "GuideR", G2.LaneX(3), 0f, 2.1f, 7.2f,
+                new Color(right.r, right.g, right.b, 0.3f), G2Soft.Radial, 0.1f);
+
+            Color edgeL = Color.Lerp(left, Color.white, 0.55f);
+            Color edgeR = Color.Lerp(right, Color.white, 0.55f);
+
+            // Две диагонали сходятся вверху в центре и расходятся к полосам.
+            CreateBar(parent, "SplitL", -1.12f, 1.9f, 3.9f, 0.16f, 45f, edgeL);
+            CreateBar(parent, "SplitR", 1.12f, 1.9f, 3.9f, 0.16f, -45f, edgeR);
+        }
+
+        static void CreateBar(Transform parent, string name, float x, float y,
+            float width, float height, float angle, Color color)
+        {
+            var bar = G2Quad.Create(parent, name, x, y, width, height, color, 0f);
+            bar.transform.localRotation = Quaternion.Euler(0f, 0f, angle);
         }
     }
 }

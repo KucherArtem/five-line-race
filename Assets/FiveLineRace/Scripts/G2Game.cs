@@ -63,6 +63,7 @@ namespace FiveLineRace
         float nextLifeAt;
         float nextUpgradeAt;
         float nextPickupAt;
+        float nextForkAt;
         int carId;
         int crashPlace;
         int crashRecordId;
@@ -82,6 +83,11 @@ namespace FiveLineRace
         // Режим и время заезда: спринт финиширует на 1000 м, «натиск» плотнее.
         RunMode mode = RunMode.Classic;
         float runTime;
+
+        // --- Развилки с выбором награды ---
+        PickupKind forkLeft;
+        PickupKind forkRight;
+        bool forkWarned;
 
         // --- Комбо за риск ---
         int comboCount;
@@ -343,6 +349,21 @@ namespace FiveLineRace
                 }
                 else
                 {
+                    // Сначала предупреждаем о развилке, потом выпускаем её на дорогу.
+                    if (!forkWarned && Distance >= nextForkAt - 55f)
+                    {
+                        forkWarned = true;
+                        ChooseForkRewards();
+                        ui.ShowFork(G2Pickup.Name(forkLeft), G2Pickup.Name(forkRight));
+                    }
+
+                    if (forkWarned && Distance >= nextForkAt && ForkSpaceClear())
+                    {
+                        nextForkAt += 950f;
+                        forkWarned = false;
+                        SpawnFork(forkLeft, forkRight);
+                    }
+
                     spawnTimer -= dt;
                     if (spawnTimer <= 0f)
                     {
@@ -633,6 +654,8 @@ namespace FiveLineRace
             nextLifeAt = G2.LifeEveryMeters * G2Modes.LifeScale(mode);
             nextUpgradeAt = G2Upgrade.DistanceStep;
             nextPickupAt = 70f;
+            nextForkAt = 480f;
+            forkWarned = false;
             invulnerableUntil = 0f;
             baseSpeed = G2.StartSpeed * G2Modes.StartSpeedMul(mode);
             speedMul = 1f;
@@ -1435,6 +1458,99 @@ namespace FiveLineRace
             pickup.kind = kind;
 
             pickups.Add(pickup);
+        }
+
+        /// <summary>
+        /// Развилка: центральная полоса перекрыта барьером, а слева и справа
+        /// ждут разные награды. Игрок выбирает полосу и забирает свой бонус.
+        /// </summary>
+        void SpawnFork(PickupKind left, PickupKind right)
+        {
+            float y = G2.SpawnY;
+            SpawnForkBarrier(y);
+            SpawnForkPickup(1, y, left);
+            SpawnForkPickup(3, y, right);
+            SpawnForkMark(y + 2.4f, G2Pickup.Color(left), G2Pickup.Color(right));
+
+            // Обновляем подпись: если развилку пришлось задержать,
+            // предупреждение могло уже погаснуть.
+            ui.ShowFork(G2Pickup.Name(left), G2Pickup.Name(right));
+
+            // Даём развилке место: следующий обычный ряд появится не сразу.
+            if (spawnTimer < 1.2f) spawnTimer = 1.2f;
+        }
+
+        /// <summary>Две разные награды для левой и правой полосы.</summary>
+        void ChooseForkRewards()
+        {
+            forkLeft = G2Pickup.Roll(runRng);
+            forkRight = G2Pickup.Roll(runRng);
+
+            if (forkRight == forkLeft)
+            {
+                forkRight = forkLeft == PickupKind.Chest ? PickupKind.Boost : PickupKind.Chest;
+            }
+        }
+
+        /// <summary>Не ставим развилку поверх только что выехавшего ряда.</summary>
+        bool ForkSpaceClear()
+        {
+            for (int i = 0; i < obstacles.Count; i++)
+            {
+                var obstacle = obstacles[i];
+                if (obstacle != null && obstacle.transform.position.y > 8f) return false;
+            }
+
+            return true;
+        }
+
+        void SpawnForkBarrier(float y)
+        {
+            var go = new GameObject("ForkBarrier");
+            go.transform.SetParent(worldRoot, false);
+
+            float laneBase = G2.LaneX(2);
+            go.transform.position = new Vector3(G2Path.XAtY(laneBase, y, Distance), y, 0f);
+            G2Visuals.CreateBarrier(go.transform);
+
+            var mover = go.AddComponent<Mover2D>();
+            mover.baseX = laneBase;
+            mover.relativeSpeed = 1f;
+            mover.kind = ObstacleKind.Barrier;
+            mover.halfX = 0.74f;
+            mover.halfY = 0.36f;
+            obstacles.Add(mover);
+        }
+
+        void SpawnForkPickup(int lane, float y, PickupKind kind)
+        {
+            var go = new GameObject("ForkPickup");
+            go.transform.SetParent(worldRoot, false);
+
+            float laneBase = G2.LaneX(lane);
+            go.transform.position = new Vector3(G2Path.XAtY(laneBase, y, Distance), y, -0.6f);
+            G2Visuals.CreatePickup(go.transform, kind);
+
+            var mover = go.AddComponent<Mover2D>();
+            mover.baseX = laneBase;
+            mover.relativeSpeed = 1f;
+
+            var pickup = go.AddComponent<Pickup2D>();
+            pickup.kind = kind;
+            pickups.Add(pickup);
+        }
+
+        void SpawnForkMark(float y, Color left, Color right)
+        {
+            var go = new GameObject("ForkMark");
+            go.transform.SetParent(worldRoot, false);
+            go.transform.position = new Vector3(G2Path.XAtY(0f, y, Distance), y, 0.35f);
+
+            G2Visuals.CreateForkMark(go.transform, left, right);
+
+            var mover = go.AddComponent<Mover2D>();
+            mover.baseX = 0f;
+            mover.relativeSpeed = 1f;
         }
 
         void CheckHits()
