@@ -2499,6 +2499,17 @@ namespace FiveLineRace
             districtGroup.alpha = 0f;
         }
 
+        /// <summary>Короткая надпись по центру экрана для события, а не района.</summary>
+        public void ShowBanner(string text, Color accent)
+        {
+            if (districtText == null || districtGroup == null) return;
+
+            districtText.text = text;
+            districtText.color = accent;
+            districtGroup.alpha = 1f;
+            districtHideAt = Time.unscaledTime + 2.4f;
+        }
+
         void TickDistrict()
         {
             if (districtGroup == null || districtGroup.alpha <= 0f) return;

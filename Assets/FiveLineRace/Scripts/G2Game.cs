@@ -27,6 +27,12 @@ namespace FiveLineRace
             get { return Mathf.FloorToInt(Distance) + Coins * CoinValue + riskBonus; }
         }
 
+        /// <summary>Идёт отрезок «золотой лихорадки»: монеты лежат гуще и дают вдвое больше.</summary>
+        public bool GoldRushActive
+        {
+            get { return goldRushUntil > 0f && Distance < goldRushUntil; }
+        }
+
         public float ScrollSpeed
         {
             get { return State == Game2State.Menu ? G2.MenuSpeed : Speed; }
@@ -64,6 +70,8 @@ namespace FiveLineRace
         float nextUpgradeAt;
         float nextPickupAt;
         float nextForkAt;
+        float nextGoldRushAt;
+        float goldRushUntil;
         int carId;
         int crashPlace;
         int crashRecordId;
@@ -340,6 +348,16 @@ namespace FiveLineRace
                         ui.SetLives(Lives);
                         G2Audio.Play(Sfx.Life);
                     }
+                }
+
+                // Золотая лихорадка: отрезок трассы, где монеты лежат во всех
+                // свободных полосах и считаются вдвойне.
+                if (Distance >= nextGoldRushAt)
+                {
+                    goldRushUntil = Distance + 180f;
+                    nextGoldRushAt = goldRushUntil + Rand(950f, 1350f);
+                    ui.ShowBanner("ЗОЛОТАЯ ЛИХОРАДКА · ×2 МОНЕТЫ", new Color(1f, 0.78f, 0.2f));
+                    G2Audio.Play(Sfx.Coin);
                 }
 
                 if (Distance >= nextUpgradeAt)
@@ -657,6 +675,8 @@ namespace FiveLineRace
             nextPickupAt = 70f;
             nextForkAt = 480f;
             forkWarned = false;
+            nextGoldRushAt = 700f;
+            goldRushUntil = 0f;
             invulnerableUntil = 0f;
             invulnerableBuffLeft = G2Perks.StartShield;
             coinBonusCarry = 0f;
@@ -1003,6 +1023,7 @@ namespace FiveLineRace
             if (invulnerableBuffLeft > 0f) line = JoinStatus(line, "ЩИТ " + Mathf.CeilToInt(invulnerableBuffLeft));
             if (doubleScoreLeft > 0f) line = JoinStatus(line, "×2 ОЧКИ " + Mathf.CeilToInt(doubleScoreLeft));
             if (boostLeft > 0f) line = JoinStatus(line, "БУСТ " + Mathf.CeilToInt(boostLeft));
+            if (GoldRushActive) line = JoinStatus(line, "×2 МОНЕТЫ " + Mathf.CeilToInt(goldRushUntil - Distance) + " М");
 
             return line;
         }
@@ -1252,10 +1273,17 @@ namespace FiveLineRace
                 }
             }
 
-            // Монеты в свободной полосе.
+            // Монеты в свободных полосах. В золотую лихорадку они лежат
+            // сразу во всех свободных полосах, а не в одной.
             int freeLane = lanes[blocked];
             int coinLane = -1;
-            if (Rand() < 0.55f)
+            bool goldRush = GoldRushActive;
+
+            if (goldRush)
+            {
+                for (int i = blocked; i < lanes.Count; i++) SpawnCoins(lanes[i]);
+            }
+            else if (Rand() < 0.55f)
             {
                 coinLane = freeLane;
                 SpawnCoins(coinLane);
@@ -1263,7 +1291,7 @@ namespace FiveLineRace
 
             // Люк — в другой свободной полосе, чтобы не накрывать монеты.
             int manholeLane = -1;
-            if (Rand() < 0.5f)
+            if (!goldRush && Rand() < 0.5f)
             {
                 for (int i = blocked; i < lanes.Count; i++)
                 {
@@ -1275,8 +1303,9 @@ namespace FiveLineRace
             }
 
             // Дорожный бонус: не чаще, чем раз в 300–480 м, и только
-            // в полосе без препятствия, монет и люка.
-            if (Distance >= nextPickupAt)
+            // в полосе без препятствия, монет и люка. В лихорадку
+            // все свободные полосы заняты монетами, поэтому бонус ждёт.
+            if (!goldRush && Distance >= nextPickupAt)
             {
                 for (int i = blocked; i < lanes.Count; i++)
                 {
@@ -1753,8 +1782,11 @@ namespace FiveLineRace
         /// </summary>
         void CollectCoin()
         {
-            Coins++;
-            G2Wallet.Add(1);
+            // В золотую лихорадку каждая монета считается за две.
+            int amount = GoldRushActive ? 2 : 1;
+
+            Coins += amount;
+            G2Wallet.Add(amount);
 
             coinBonusCarry += G2Perks.CoinBonus;
             while (coinBonusCarry >= 1f)
