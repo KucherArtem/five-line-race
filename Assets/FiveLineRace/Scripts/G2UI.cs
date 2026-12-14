@@ -28,6 +28,8 @@ namespace FiveLineRace
         Text districtText;
         CanvasGroup districtGroup;
         float districtHideAt;
+        Text startText;
+        float startPopAt;
         Text forkText;
         CanvasGroup forkGroup;
         float forkHideAt;
@@ -201,6 +203,12 @@ namespace FiveLineRace
             districtGroup.alpha = 0f;
             districtGroup.blocksRaycasts = false;
             districtGroup.interactable = false;
+
+            // Обратный отсчёт перед стартом заезда.
+            startText = MakeText(root, "StartCount", "", 190, G2.Cyan,
+                center, center, new Vector2(0f, 30f), new Vector2(1000f, 320f));
+            AddShadow(startText, new Color(0f, 0.45f, 0.65f, 0.85f), new Vector2(0f, -7f));
+            startText.gameObject.SetActive(false);
 
             // Подпись развилки: слева и справа разные награды.
             forkText = MakeText(root, "Fork", "", 34, G2.Cyan,
@@ -1251,6 +1259,7 @@ namespace FiveLineRace
         {
             TickDistrict();
             TickFork();
+            TickStartCount();
 
             if (!nickEditing) return;
 
@@ -2510,6 +2519,34 @@ namespace FiveLineRace
             districtHideAt = Time.unscaledTime + 2.4f;
         }
 
+        /// <summary>Крупная цифра обратного отсчёта или надпись «ГАЗ!».</summary>
+        public void ShowStartCount(string text, Color accent)
+        {
+            if (startText == null) return;
+
+            if (startText.text != text) startPopAt = Time.unscaledTime;
+            startText.text = text;
+            startText.color = accent;
+            startText.gameObject.SetActive(true);
+        }
+
+        public void HideStartCount()
+        {
+            if (startText == null) return;
+
+            startText.gameObject.SetActive(false);
+        }
+
+        /// <summary>Лёгкий «пружинный» масштаб при смене цифры отсчёта.</summary>
+        void TickStartCount()
+        {
+            if (startText == null || !startText.gameObject.activeSelf) return;
+
+            float k = Mathf.Clamp01((Time.unscaledTime - startPopAt) / 0.22f);
+            float scale = 1.18f - 0.18f * k;
+            startText.rectTransform.localScale = new Vector3(scale, scale, 1f);
+        }
+
         void TickDistrict()
         {
             if (districtGroup == null || districtGroup.alpha <= 0f) return;
@@ -2747,6 +2784,7 @@ namespace FiveLineRace
             if (ghostText != null)
                 ghostText.gameObject.SetActive(show && !string.IsNullOrEmpty(ghostText.text));
             if (!show) HideFork();
+            if (!show) HideStartCount();
         }
 
         /// <summary>Короткая подпись у спидометра: +5% или -5%.</summary>

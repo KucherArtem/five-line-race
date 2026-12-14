@@ -53,6 +53,12 @@ namespace FiveLineRace
             }
         }
 
+        /// <summary>Идёт обратный отсчёт или окно «ГАЗ!» — машина ещё стоит.</summary>
+        public bool Starting
+        {
+            get { return startCountdown > 0f || startGoWindow > 0f; }
+        }
+
         public float ScrollSpeed
         {
             get { return State == Game2State.Menu ? G2.MenuSpeed : Speed; }
@@ -95,6 +101,19 @@ namespace FiveLineRace
         float goldRushUntil;
         float nextRampAt;
         float rampJumpLeft;
+
+        // Стартовая последовательность: 3-2-1-ГАЗ и рывок за точный тап.
+        const float StartCountTime = 1.8f;
+        const float StartGoWindow = 0.5f;
+        const float StartLaunchTime = 0.7f;
+        const float StartBoostTime = 2f;
+        const float StartBoostMul = 1.2f;
+        float startCountdown;
+        float startGoWindow;
+        float startBoostLeft;
+        float launchLeft;
+        int startCountPhase;
+        bool startBoostTaken;
         int carId;
         int crashPlace;
         int crashRecordId;
@@ -306,6 +325,15 @@ namespace FiveLineRace
                 float dt = Time.deltaTime;
                 float udt = Time.unscaledDeltaTime;
 
+                // Старт: короткий отсчёт и окно «ГАЗ!» для точного тапа.
+                if (Starting)
+                {
+                    TickStartSequence(dt, pointerOnButton);
+                    Speed = 0f;
+                    G2Audio.SetEngine(0f, true);
+                    return;
+                }
+
                 TickAbility(udt);
                 TickBuffs(udt);
 
@@ -333,6 +361,7 @@ namespace FiveLineRace
                 baseSpeed = Mathf.MoveTowards(baseSpeed, G2.MaxSpeed, G2.Acceleration * dt);
                 speedMul = Mathf.MoveTowards(speedMul, 1f, G2.SpeedMulReturn * dt);
                 boostMul = Mathf.MoveTowards(boostMul, boostLeft > 0f ? G2Pickup.BoostMul : 1f, dt * 2.4f);
+                if (launchLeft > 0f) launchLeft = Mathf.Max(0f, launchLeft - dt);
 
                 runTime += dt;
 
@@ -340,7 +369,11 @@ namespace FiveLineRace
 
                 // Нитро спорткара: +35% к скорости на время действия.
                 float nitro = abilityOn && abilityKind == AbilityKind.Nitro ? G2Ability.NitroBoost : 1f;
-                Speed = baseSpeed * speedMul * nitro * slipMul * boostMul;
+                float launch = launchLeft > 0f
+                    ? Mathf.Clamp01(1f - launchLeft / StartLaunchTime)
+                    : 1f;
+                float startPush = startBoostLeft > 0f ? StartBoostMul : 1f;
+                Speed = baseSpeed * speedMul * nitro * slipMul * boostMul * launch * startPush;
                 Distance += Speed * dt;
 
                 if (mode == RunMode.Sprint && Distance >= G2Modes.SprintGoal)
@@ -702,6 +735,11 @@ namespace FiveLineRace
             goldRushUntil = 0f;
             nextRampAt = 320f;
             rampJumpLeft = 0f;
+            startCountdown = StartCountTime;
+            startGoWindow = 0f;
+            startBoostLeft = 0f;
+            launchLeft = 0f;
+            startBoostTaken = false;
             invulnerableUntil = 0f;
             invulnerableBuffLeft = G2Perks.StartShield;
             coinBonusCarry = 0f;
@@ -723,14 +761,63 @@ namespace FiveLineRace
             ui.ShowAbility(true);
             ui.ShowDailyMode(daily);
             ui.SetStatus(string.Empty);
-            ui.SetHud(0, Best, 0, Speed, daily, mode, 0);
+            ui.SetHud(0, Best, 0, 0f, daily, mode, 0);
             ui.ShowDistrict(G2City.Zones[0].Name, G2City.Zones[0].Accent);
+            startCountPhase = 3;
+            ui.ShowStartCount("3", G2.Cyan);
             PushAbilityHud();
 
             G2Audio.Play(Sfx.Start);
             G2Audio.SetEngine(0f, true);
 
             State = Game2State.Playing;
+        }
+
+        /// <summary>
+        /// Стартовая последовательность: «3-2-1-ГАЗ». В окне «ГАЗ!» точный
+        /// тап даёт рывок +20% на две секунды и 120 очков риска.
+        /// </summary>
+        void TickStartSequence(float dt, bool pointerOnButton)
+        {
+            if (startCountdown > 0f)
+            {
+                startCountdown -= dt;
+
+                int phase = startCountdown > 1.2f ? 3 : startCountdown > 0.6f ? 2 : 1;
+                if (startCountdown > 0f && phase != startCountPhase)
+                {
+                    startCountPhase = phase;
+                    ui.ShowStartCount(phase.ToString(), G2.Cyan);
+                    G2Audio.Play(Sfx.Click);
+                }
+
+                if (startCountdown <= 0f)
+                {
+                    startCountdown = 0f;
+                    startGoWindow = StartGoWindow;
+                    ui.ShowStartCount("ГАЗ!", G2.Gold);
+                    G2Audio.Play(Sfx.Start);
+                }
+                return;
+            }
+
+            startGoWindow -= dt;
+
+            if (!startBoostTaken && !pointerOnButton && Input2D.Confirm)
+            {
+                startBoostTaken = true;
+                startBoostLeft = StartBoostTime;
+                riskBonus += 120;
+                startGoWindow = 0f;
+                ui.ShowBanner("РЫВОК +120", G2.Cyan);
+            }
+
+            if (startGoWindow <= 0f)
+            {
+                startGoWindow = 0f;
+                ui.HideStartCount();
+                launchLeft = StartLaunchTime;
+            }
         }
 
         /// <summary>
@@ -772,6 +859,15 @@ namespace FiveLineRace
             ui.ShowPauseButton(true);
             ui.ShowAbility(true);
             ui.SetStatus(StatusLine());
+            if (startCountdown > 0f)
+            {
+                ui.ShowStartCount(
+                    Mathf.Max(1, Mathf.CeilToInt(startCountdown / 0.6f)).ToString(), G2.Cyan);
+            }
+            else if (startGoWindow > 0f)
+            {
+                ui.ShowStartCount("ГАЗ!", G2.Gold);
+            }
             PushAbilityHud();
             inputUnlockTime = Time.unscaledTime + 0.25f;
         }
@@ -919,6 +1015,7 @@ namespace FiveLineRace
             boostLeft = 0f;
             boostMul = 1f;
             rampJumpLeft = 0f;
+            startBoostLeft = 0f;
             upgradeOffer = null;
 
             missionToastLeft = 0f;
@@ -937,6 +1034,7 @@ namespace FiveLineRace
             if (magnetLeft > 0f) magnetLeft = Mathf.Max(0f, magnetLeft - dt);
             if (fastCooldownLeft > 0f) fastCooldownLeft = Mathf.Max(0f, fastCooldownLeft - dt);
             if (rampJumpLeft > 0f) rampJumpLeft = Mathf.Max(0f, rampJumpLeft - dt);
+            if (startBoostLeft > 0f) startBoostLeft = Mathf.Max(0f, startBoostLeft - dt);
             if (invulnerableBuffLeft > 0f) invulnerableBuffLeft = Mathf.Max(0f, invulnerableBuffLeft - dt);
             if (doubleScoreLeft > 0f) doubleScoreLeft = Mathf.Max(0f, doubleScoreLeft - dt);
             if (boostLeft > 0f) boostLeft = Mathf.Max(0f, boostLeft - dt);
@@ -1050,6 +1148,7 @@ namespace FiveLineRace
             if (invulnerableBuffLeft > 0f) line = JoinStatus(line, "ЩИТ " + Mathf.CeilToInt(invulnerableBuffLeft));
             if (doubleScoreLeft > 0f) line = JoinStatus(line, "×2 ОЧКИ " + Mathf.CeilToInt(doubleScoreLeft));
             if (boostLeft > 0f) line = JoinStatus(line, "БУСТ " + Mathf.CeilToInt(boostLeft));
+            if (startBoostLeft > 0f) line = JoinStatus(line, "РЫВОК " + Mathf.CeilToInt(startBoostLeft));
             if (RampJumping) line = JoinStatus(line, "ПРЫЖОК");
             if (GoldRushActive) line = JoinStatus(line, "×2 МОНЕТЫ " + Mathf.CeilToInt(goldRushUntil - Distance) + " М");
 
@@ -2024,6 +2123,7 @@ namespace FiveLineRace
         public void ActivateAbility()
         {
             if (State != Game2State.Playing) return;
+            if (Starting) return;
             if (abilityKind == AbilityKind.None) return;
             if (abilityOn || cooldownLeft > 0.0001f) return;
 
