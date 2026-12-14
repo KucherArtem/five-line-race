@@ -19,7 +19,7 @@ namespace FiveLineRace
         Text crashBestText;
         Text crashWalletText;
         Text crashPlaceText;
-        Text menuPrompt;
+        Text menuNotice;
         Text crashPrompt;
         Text speedPop;
         Text statusText;
@@ -62,9 +62,11 @@ namespace FiveLineRace
         UiButton crashRecordsButton;
         UiButton crashResumeButton;
         UiButton pauseButton;
-        UiButton dailyButton;
-        UiButton[] modeButtons;
-        Text menuModeHint;
+        UiButton dailyModeButton;
+        Text dailyModeHint;
+        Text modeNotice;
+        GameObject modePanel;
+        Text[] modeHints;
 
         // Что показывает HUD: режим и пройденные метры (для спринта).
         RunMode hudMode = RunMode.Classic;
@@ -247,37 +249,26 @@ namespace FiveLineRace
                 new Vector2(0f, 72f), new Vector2(460f, 4f));
 
             menuSubText = MakeText(menu, "Sub", G2Controls.MenuHint(G2Controls.Mode), 40, SubText, center, center,
-                new Vector2(0f, 20f), new Vector2(1000f, 70f));
-
-            // Переключатель режимов: три компактные кнопки над выбором машины.
-            modeButtons = new UiButton[3];
-            for (int i = 0; i < modeButtons.Length; i++)
-            {
-                int index = i;
-                modeButtons[i] = MakeButton(menu, "Mode" + i, G2Modes.Name((RunMode)i),
-                    new Vector2(-335f + i * 335f, -86f), new Vector2(300f, 62f),
-                    delegate { SelectMode(index); }, 30);
-            }
-
-            menuModeHint = MakeText(menu, "ModeHint", G2Modes.Hint(G2Modes.Selected), 21, FaintText,
-                center, center, new Vector2(0f, -140f), new Vector2(1100f, 30f));
+                new Vector2(0f, 36f), new Vector2(1000f, 70f));
 
             menuCarText = MakeText(menu, "Car", "МАШИНА: " + G2Cars.All[G2Cars.Selected].Name +
-                AbilitySuffix(G2Cars.Selected), 32, SubText, center, center,
-                new Vector2(0f, -194f), new Vector2(1000f, 46f));
+                AbilitySuffix(G2Cars.Selected), 30, SubText, center, center,
+                new Vector2(0f, -96f), new Vector2(1000f, 40f));
 
-            MakeButton(menu, "CarsButton", "МАШИНЫ", new Vector2(0f, -282f), new Vector2(600f, 100f), OpenCars, 44);
-            dailyButton = MakeButton(menu, "DailyButton", G2Daily.ButtonLabel(),
-                new Vector2(0f, -394f), new Vector2(600f, 100f), StartDaily, 34);
-            MakeButton(menu, "RecordsButton", "РЕКОРДЫ", new Vector2(0f, -506f), new Vector2(600f, 100f), OpenRecords, 44);
-            MakeButton(menu, "SettingsButton", "НАСТРОЙКИ", new Vector2(0f, -618f), new Vector2(600f, 100f), OpenSettings, 44);
-            MakeButton(menu, "ExitButton", "ВЫХОД", new Vector2(0f, -730f), new Vector2(600f, 100f), QuitGame, 44);
+            // «ИГРАТЬ» — первая кнопка, такого же размера, как остальные.
+            // Она открывает меню режимов, и только выбор режима запускает заезд.
+            MakeButton(menu, "PlayButton", "ИГРАТЬ", new Vector2(0f, -180f),
+                new Vector2(600f, 100f), OpenModes, 44);
+            MakeButton(menu, "CarsButton", "МАШИНЫ", new Vector2(0f, -300f), new Vector2(600f, 100f), OpenCars, 44);
+            MakeButton(menu, "RecordsButton", "РЕКОРДЫ", new Vector2(0f, -420f), new Vector2(600f, 100f), OpenRecords, 44);
+            MakeButton(menu, "SettingsButton", "НАСТРОЙКИ", new Vector2(0f, -540f), new Vector2(600f, 100f), OpenSettings, 44);
+            MakeButton(menu, "ExitButton", "ВЫХОД", new Vector2(0f, -660f), new Vector2(600f, 100f), QuitGame, 44);
 
-            menuPrompt = MakeText(menu, "Prompt", "НАЖМИТЕ, ЧТОБЫ НАЧАТЬ", 56, G2.Cyan, center, center,
-                new Vector2(0f, -824f), new Vector2(1100f, 90f));
+            menuNotice = MakeText(menu, "Notice", "", 30, G2.Gold, center, center,
+                new Vector2(0f, -770f), new Vector2(1100f, 40f));
 
             MakeText(menu, "Version", "ПРОТОТИП · 5 ПОЛОС · " + G2Version.Display, 24, new Color(0.7f, 0.76f, 0.9f, 0.3f), center, center,
-                new Vector2(0f, -892f), new Vector2(700f, 40f));
+                new Vector2(0f, -900f), new Vector2(700f, 40f));
 
             // ---------- Экран аварии ----------
             crashPanel = MakePanel(root, "Crash", new Color(0.05f, 0.01f, 0.05f, 0.72f)).gameObject;
@@ -324,6 +315,7 @@ namespace FiveLineRace
             BuildRecords(root);
             BuildCars(root);
             BuildSettings(root);
+            BuildModes(root);
             BuildPaint(root);
             BuildPerks(root);
             BuildUpgrade(root);
@@ -331,8 +323,84 @@ namespace FiveLineRace
             // ---------- Вспышка при аварии ----------
             flash = MakePanel(root, "Flash", new Color(1f, 0.12f, 0.2f, 0f));
 
-            StartCoroutine(Blink(menuPrompt));
             StartCoroutine(Blink(crashPrompt));
+        }
+
+        // ---------- Меню режимов ----------
+
+        void BuildModes(RectTransform root)
+        {
+            modePanel = MakePanel(root, "Modes", new Color(0.012f, 0.018f, 0.05f, 1f)).gameObject;
+            BlockPanel(modePanel);
+            Transform panel = modePanel.transform;
+            Vector2 center = new Vector2(0.5f, 0.5f);
+
+            var title = MakeText(panel, "Title", "РЕЖИМ", 110, G2.Cyan, center, center,
+                new Vector2(0f, 780f), new Vector2(1000f, 170f));
+            AddShadow(title, new Color(0f, 0.5f, 0.7f, 0.7f), new Vector2(0f, -6f));
+
+            MakeText(panel, "Sub", "ВЫБЕРИТЕ РЕЖИМ — ЗАЕЗД НАЧНЁТСЯ СРАЗУ", 26, SubText, center, center,
+                new Vector2(0f, 672f), new Vector2(1100f, 44f));
+
+            modeHints = new Text[3];
+            for (int i = 0; i < 3; i++)
+            {
+                int index = i;
+                float y = 470f - i * 190f;
+                MakeButton(panel, "Mode" + i, G2Modes.Name((RunMode)i), new Vector2(0f, y),
+                    new Vector2(760f, 120f), delegate { StartMode(index); }, 48);
+
+                modeHints[i] = MakeText(panel, "ModeHint" + i, string.Empty, 24, FaintText, center, center,
+                    new Vector2(0f, y - 78f), new Vector2(1000f, 36f));
+            }
+
+            // Ежедневный заезд — отдельный пункт в этом же меню.
+            dailyModeButton = MakeButton(panel, "DailyMode", G2Daily.ButtonLabel(),
+                new Vector2(0f, -100f), new Vector2(760f, 120f), StartDaily, 40);
+            dailyModeHint = MakeText(panel, "DailyHint", G2Daily.MenuHint(), 24, FaintText, center, center,
+                new Vector2(0f, -178f), new Vector2(1000f, 36f));
+
+            modeNotice = MakeText(panel, "Notice", string.Empty, 28, G2.Gold, center, center,
+                new Vector2(0f, -300f), new Vector2(1000f, 40f));
+
+            MakeButton(panel, "BackButton", "НАЗАД", new Vector2(0f, -700f), new Vector2(600f, 100f), CloseModes, 44);
+            modePanel.SetActive(false);
+        }
+
+        void OpenModes()
+        {
+            if (modePanel == null) return;
+
+            if (modeNotice != null) modeNotice.text = string.Empty;
+            RefreshModeHints();
+            modePanel.SetActive(true);
+        }
+
+        void CloseModes()
+        {
+            if (modePanel != null) modePanel.SetActive(false);
+        }
+
+        void RefreshModeHints()
+        {
+            if (modeHints != null)
+            {
+                for (int i = 0; i < modeHints.Length; i++)
+                {
+                    if (modeHints[i] != null) modeHints[i].text = G2Modes.Hint((RunMode)i);
+                }
+            }
+
+            RefreshDailyLabel();
+        }
+
+        /// <summary>Выбор режима в меню режимов сразу запускает заезд.</summary>
+        void StartMode(int index)
+        {
+            G2Modes.Select((RunMode)index);
+            if (modeNotice != null) modeNotice.text = string.Empty;
+            CloseModes();
+            if (Game2Manager.Instance != null) Game2Manager.Instance.StartRun();
         }
 
         // ---------- Таблица рекордов ----------
@@ -1065,58 +1133,30 @@ namespace FiveLineRace
             if (Game2Manager.Instance != null) Game2Manager.Instance.StartRun();
         }
 
-        /// <summary>Кнопка «ЕЖЕДНЕВНЫЙ ЗАЕЗД» в главном меню.</summary>
+        /// <summary>Кнопка «ЕЖЕДНЕВНЫЙ ЗАЕЗД» в меню режимов.</summary>
         void StartDaily()
         {
             if (G2Daily.PlayedToday)
             {
-                menuPrompt.text = "ЗАЕЗД ДНЯ УЖЕ ПРОЙДЕН";
+                if (modeNotice != null) modeNotice.text = "ЗАЕЗД ДНЯ УЖЕ ПРОЙДЕН";
                 return;
             }
 
+            CloseModes();
             if (Game2Manager.Instance != null) Game2Manager.Instance.StartDailyRun();
         }
 
         void RefreshDailyLabel()
         {
-            if (dailyButton == null || dailyButton.label == null) return;
+            if (dailyModeButton == null) return;
 
-            dailyButton.label.text = G2Daily.ButtonLabel();
-            dailyButton.label.color = G2Daily.PlayedToday ? FaintText : Color.white;
-        }
-
-        /// <summary>Выбор режима в главном меню: классика, спринт или натиск.</summary>
-        void SelectMode(int index)
-        {
-            G2Modes.Select((RunMode)index);
-            RefreshModes();
-        }
-
-        /// <summary>Подсвечивает выбранный режим и обновляет подсказки.</summary>
-        void RefreshModes()
-        {
-            if (modeButtons != null)
+            if (dailyModeButton.label != null)
             {
-                for (int i = 0; i < modeButtons.Length; i++)
-                {
-                    UiButton button = modeButtons[i];
-                    if (button == null || button.label == null) continue;
-
-                    bool active = (int)G2Modes.Selected == i;
-                    button.label.color = active ? G2.Cyan : FaintText;
-
-                    var bg = button.rect != null ? button.rect.GetComponent<Image>() : null;
-                    if (bg != null)
-                    {
-                        bg.color = active
-                            ? new Color(0.05f, 0.16f, 0.26f, 0.98f)
-                            : new Color(0.04f, 0.07f, 0.13f, 0.95f);
-                    }
-                }
+                dailyModeButton.label.text = G2Daily.ButtonLabel();
+                dailyModeButton.label.color = G2Daily.PlayedToday ? FaintText : Color.white;
             }
 
-            if (menuModeHint != null) menuModeHint.text = G2Modes.Hint(G2Modes.Selected);
-            if (menuPrompt != null) menuPrompt.text = G2Modes.StartHint(G2Modes.Selected);
+            if (dailyModeHint != null) dailyModeHint.text = G2Daily.MenuHint();
         }
 
         /// <summary>Показывает в HUD, что идёт ежедневный заезд.</summary>
@@ -1134,6 +1174,7 @@ namespace FiveLineRace
             if (settingsPanel != null) settingsPanel.SetActive(false);
             if (paintPanel != null) paintPanel.SetActive(false);
             if (perkPanel != null) perkPanel.SetActive(false);
+            if (modePanel != null) modePanel.SetActive(false);
             RefreshMenuCarLabel();
             RefreshDailyLabel();
         }
@@ -1158,6 +1199,12 @@ namespace FiveLineRace
             if (paintPanel != null && paintPanel.activeSelf)
             {
                 ClosePaint();
+                return;
+            }
+
+            if (modePanel != null && modePanel.activeSelf)
+            {
+                CloseModes();
                 return;
             }
 
@@ -1421,7 +1468,8 @@ namespace FiveLineRace
                 return (recordsPanel != null && recordsPanel.activeSelf)
                     || (carsPanel != null && carsPanel.activeSelf)
                     || (settingsPanel != null && settingsPanel.activeSelf)
-                    || (paintPanel != null && paintPanel.activeSelf);
+                    || (paintPanel != null && paintPanel.activeSelf)
+                    || (modePanel != null && modePanel.activeSelf);
             }
         }
 
@@ -2584,8 +2632,9 @@ namespace FiveLineRace
             menuPanel.SetActive(show);
             if (show)
             {
+                CloseModes();
+                if (menuNotice != null) menuNotice.text = string.Empty;
                 RefreshDailyLabel();
-                RefreshModes();
             }
         }
 

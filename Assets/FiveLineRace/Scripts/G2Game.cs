@@ -311,14 +311,10 @@ namespace FiveLineRace
 
             if (State == Game2State.Menu)
             {
+                // Заезд из главного меню запускается только кнопкой «ИГРАТЬ»
+                // после выбора режима — случайный клик по экрану его не начнёт.
                 Speed = 0f;
                 G2Audio.SetEngine(0f, false);
-
-                if (!pointerOnButton && !pressConsumed && !ui.OverlayOpen &&
-                    Input2D.Confirm && Time.unscaledTime > inputUnlockTime)
-                {
-                    StartRun();
-                }
             }
             else if (State == Game2State.Playing)
             {
